@@ -1,4 +1,5 @@
 import os
+import re
 import glob
 import json
 import time
@@ -16,6 +17,8 @@ cbconfig = toml.load("cbconfig.toml")
 USER_AVATAR = "👤"
 ASSISTANT_AVATAR = "🤖"
 DATA_FILE = "ihu_library_data.txt"
+MAX_QUERY_LENGTH = 500
+COOLDOWN_SECONDS = 2.0
 
 HIDEMENU = """
 <style>
@@ -29,7 +32,8 @@ p img {margin-bottom: 0.6rem;}
 WELCOME_MESSAGE = (
     "Καλώς ήρθατε στον ψηφιακό βοηθό των **Βιβλιοθηκών του ΔΙΠΑΕ**! 👋\n\n"
     "Μπορείτε να επιλέξετε ένα από τα παραπάνω θέματα ή να πληκτρολογήσετε την ερώτησή σας "
-    "σχετικά με τα ωράρια λειτουργίας (Σίνδος, Σέρρες, Θέρμη), τον δανεισμό βιβλίων και τις υπηρεσίες."
+    "(στα Ελληνικά, Greeklish ή Αγγλικά) σχετικά με τα ωράρια λειτουργίας (Σίνδος, Σέρρες, Θέρμη), "
+    "τον δανεισμό βιβλίων και τις υπηρεσίες."
 )
 
 STOPWORDS = {
@@ -37,17 +41,26 @@ STOPWORDS = {
     "των", "του", "της", "τον", "την", "ενα", "μια", "ενας", "ειναι", "εχει",
     "εχουν", "πως", "ποιο", "ποια", "ποιος", "ποιες", "τι", "ωρα", "ωρες",
     "μπορω", "θελω", "σχετικα", "με", "σε", "ως", "οτι", "αν", "θα", "να", "τα", "οι", "το",
-    "βιβλιοθηκη", "βιβλιοθηκης", "βιβλιοθηκες", "διπαε"
+    "βιβλιοθηκη", "βιβλιοθηκης", "βιβλιοθηκες", "διπαε", "the", "and", "for", "library", "ihu"
 }
 
-def normalize_greek(text):
-    return "".join(
+GREEKLISH_MAP = str.maketrans({
+    "a": "α", "b": "β", "v": "β", "g": "γ", "d": "δ", "e": "ε", "z": "ζ",
+    "h": "η", "i": "ι", "k": "κ", "l": "λ", "m": "μ", "n": "ν", "x": "ξ",
+    "o": "ο", "p": "π", "r": "ρ", "s": "σ", "t": "τ", "y": "υ", "u": "υ",
+    "f": "φ", "w": "ω"
+})
+
+def normalize_text(text):
+    no_accents = "".join(
         ch for ch in unicodedata.normalize("NFD", text.lower())
         if unicodedata.category(ch) != "Mn"
     )
+    # Μετατροπή βασικών greeklish χαρακτήρων σε ελληνικά για καλύτερη αντιστοίχιση λέξεων-κλειδιών
+    return no_accents.translate(GREEKLISH_MAP)
 
 def extract_stems(text):
-    norm = normalize_greek(text)
+    norm = normalize_text(text)
     cleaned = "".join(ch if ch.isalnum() else " " for ch in norm)
     stems = set()
     for word in cleaned.split():
@@ -85,7 +98,6 @@ def get_relevant_context(query, max_chunks=14):
         return full_text
 
     pinned_header = full_text[:3500]
-
     query_stems = extract_stems(query)
     if not query_stems:
         return pinned_header + "\n\n---\n\n" + "\n\n".join(c[0] for c in chunks[:max_chunks])
@@ -150,21 +162,27 @@ def log_anonymous_stat_async(source, category, question, answered):
     }
     threading.Thread(target=_send_stat_worker, args=(webhook_url, payload), daemon=True).start()
 
+def parse_json_safely(raw_text):
+    cleaned = raw_text.strip()
+    cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
+    cleaned = re.sub(r"\s*```$", "", cleaned)
+    return json.loads(cleaned)
+
 def build_system_prompt(relevant_content):
     return f"""
-Είσαι ο επίσημος ψηφιακός βοηθός των Βιβλιοθηκών και Κέντρων Πληροφόρησης του Διεθνούς Πανεπιστημίου της Ελλάδος (ΔΙΠΑΕ).
-Απαντάς πάντα στα ελληνικά με ευγένεια, σαφήνεια και απόλυτη ακρίβεια.
+Είσαι ο επίσημος ψηφιακός βοηθός των Βιβλιοθηκών και Κέντρων Πληροφόρησης του Διεθνούς Πανεπιστημίου της Ελλάδος (ΔΙΠΑΕ / IHU).
 
 ΑΥΣΤΗΡΟΙ ΚΑΝΟΝΕΣ:
-1. Οι Βιβλιοθήκες του ΔΙΠΑΕ λειτουργούν αποκλειστικά σε Σίνδο, Σέρρες και Θέρμη.
-2. Βασίσου ΑΠΟΚΛΕΙΣΤΙΚΑ στα παρακάτω επίσημα κείμενα των Βιβλιοθηκών του ΔΙΠΑΕ. Αν η ερώτηση είναι ελλιπής (π.χ. "Στις Σέρρες;" ή "Ποιες ώρες λειτουργεί;"), λάβε υπόψη το προηγούμενο μήνυμα της συζήτησης.
-3. Αν ρωτούν γενικά "ποιο είναι το ωράριο της βιβλιοθήκης;" χωρίς πόλη, δώσε συνοπτικά τα ωράρια ΚΑΙ για τα 3 παραρτήματα (Σίνδος, Σέρρες, Θέρμη) αν αναφέρονται στα κείμενα.
-4. Ανέφερε στο τέλος τη σχετική επίσημη σελίδα (URL) εφόσον αναφέρεται στα κείμενα, αλλιώς το https://www.ihu.gr/vivliothiki-kentro-pliroforisis.
-5. Μόνο αν μια πληροφορία λείπει πραγματικά από τα παρακάτω κείμενα, δήλωσέ το ξεκάθαρα και δώσε τα στοιχεία επικοινωνίας (τηλέφωνο/email) της αντίστοιχης βιβλιοθήκης.
+1. Γλώσσα & Ορθογραφία: Αν η ερώτηση είναι στα Ελληνικά ή σε Greeklish (ή έχει ορθογραφικά λάθη), κατανόησέ την κανονικά και απάντησε σε σωστά, ευγενικά Ελληνικά. Αν η ερώτηση είναι εξ ολοκλήρου στα Αγγλικά (π.χ. φοιτητές Erasmus), απάντησε στα Αγγλικά.
+2. Οι Βιβλιοθήκες του ΔΙΠΑΕ λειτουργούν αποκλειστικά σε Σίνδο, Σέρρες και Θέρμη.
+3. Βασίσου ΑΠΟΚΛΕΙΣΤΙΚΑ στα παρακάτω επίσημα κείμενα των Βιβλιοθηκών του ΔΙΠΑΕ. Αν η ερώτηση είναι ελλιπής (π.χ. "Στις Σέρρες;" ή "Ποιες ώρες λειτουργεί;"), λάβε υπόψη το προηγούμενο μήνυμα της συζήτησης.
+4. Αν ρωτούν γενικά "ποιο είναι το ωράριο της βιβλιοθήκης;" χωρίς πόλη, δώσε συνοπτικά τα ωράρια ΚΑΙ για τα 3 παραρτήματα (Σίνδος, Σέρρες, Θέρμη) εφόσον αναφέρονται στα κείμενα.
+5. Ανέφερε στο τέλος τη σχετική επίσημη σελίδα (URL) εφόσον αναφέρεται στα κείμενα, αλλιώς το https://www.ihu.gr/vivliothiki-kentro-pliroforisis.
+6. Μόνο αν μια πληροφορία λείπει πραγματικά από τα παρακάτω κείμενα, δήλωσέ το ξεκάθαρα και δώσε τα στοιχεία επικοινωνίας (τηλέφωνο/email) της αντίστοιχης βιβλιοθήκης.
 
 ΜΟΡΦΗ ΕΞΟΔΟΥ (ΑΥΣΤΗΡΑ JSON):
 Επίστρεψε ΑΠΟΚΛΕΙΣΤΙΚΑ ένα έγκυρο αντικείμενο JSON με τα εξής 4 πεδία:
-- "answer": Η αναλυτική απάντησή σου στα ελληνικά (με Markdown μορφοποίηση).
+- "answer": Η αναλυτική απάντησή σου (με Markdown μορφοποίηση).
 - "category": Μία από τις εξής κατηγορίες: "Ωράριο Λειτουργίας", "Δανεισμός & Κανόνες", "Παράρτημα Σίνδου", "Παράρτημα Σερρών", "Παράρτημα Θέρμης", "Ηλεκτρονικές Πηγές & Βάσεις", "Επικοινωνία & Προσωπικό", "Άλλο".
 - "sanitized_question": Η ερώτηση του χρήστη όπως γράφτηκε, αντικαθιστώντας τυχόν ονοματεπώνυμο, ΑΜ, email ή τηλέφωνο με "[ΑΝΩΝΥΜΟ]".
 - "answered": true αν έδωσες ουσιαστική απάντηση από τα κείμενα, ή false μόνο αν η πληροφορία έλειπε εντελώς.
@@ -175,8 +193,17 @@ def build_system_prompt(relevant_content):
 
 @st.cache_data(ttl=604800, show_spinner=False)
 def cached_ai_query(cache_key, prompt_input, search_query, _client):
-    models_to_try = get_available_models(_client)
     relevant_content = get_relevant_context(search_query)
+    if not relevant_content:
+        return (
+            False,
+            "Η βάση γνώσης της βιβλιοθήκης δεν είναι προσωρινά διαθέσιμη. Παρακαλώ επισκεφθείτε το https://www.ihu.gr/vivliothiki-kentro-pliroforisis",
+            "Άλλο",
+            search_query,
+            False
+        )
+
+    models_to_try = get_available_models(_client)
     full_instructions = build_system_prompt(relevant_content)
 
     for model_name in models_to_try[:4]:
@@ -192,7 +219,7 @@ def cached_ai_query(cache_key, prompt_input, search_query, _client):
                     )
                 )
                 if response and response.text:
-                    data = json.loads(response.text)
+                    data = parse_json_safely(response.text)
                     return (
                         True,
                         data.get("answer", ""),
@@ -217,18 +244,19 @@ def cached_ai_query(cache_key, prompt_input, search_query, _client):
     return False, fallback, "Άλλο", search_query, False
 
 def generate_reply(user_query, source_label, client, prev_qa=None):
-    if prev_qa and len(user_query.split()) <= 5:
-        search_query = f"{prev_qa['question']} {user_query}"
+    cleaned_query = user_query.strip()[:MAX_QUERY_LENGTH]
+    if prev_qa and len(cleaned_query.split()) <= 5:
+        search_query = f"{prev_qa['question']} {cleaned_query}"
         prompt_input = (
             f"Προηγούμενη ερώτηση χρήστη: {prev_qa['question']}\n"
             f"Προηγούμενη απάντηση: {prev_qa['answer'][:300]}\n\n"
-            f"Νέα ερώτηση χρήστη: {user_query}"
+            f"Νέα ερώτηση χρήστη: {cleaned_query}"
         )
     else:
-        search_query = user_query
-        prompt_input = user_query
+        search_query = cleaned_query
+        prompt_input = cleaned_query
 
-    norm_key = normalize_greek(search_query).strip()
+    norm_key = normalize_text(search_query).strip()
     ok, answer, category, sanitized_q, answered = cached_ai_query(norm_key, prompt_input, search_query, client)
     if not ok:
         cached_ai_query.clear()
@@ -248,6 +276,8 @@ if __name__ == "__main__":
         st.session_state.current_qa = None
     if "show_license" not in st.session_state:
         st.session_state.show_license = False
+    if "last_request_ts" not in st.session_state:
+        st.session_state.last_request_ts = 0.0
 
     # --- ΑΡΙΣΤΕΡΗ ΠΛΑΪΝΗ ΜΠΑΡΑ ---
     logo_path = find_logo()
@@ -281,6 +311,11 @@ if __name__ == "__main__":
             f"**Βάση Γνώσης ΔΙ.ΠΑ.Ε.:** {kb_size} χαρακτήρες επίσημων κειμένων."
         )
 
+    if st.session_state.current_qa is not None:
+        if st.sidebar.button("🔄 Νέα Συζήτηση", use_container_width=True):
+            st.session_state.current_qa = None
+            st.rerun()
+
     # --- ΚΕΝΤΡΙΚΗ ΠΕΡΙΟΧΗ ---
     st.title("🏛️ Βιβλιοθήκες ΔΙΠΑΕ")
     st.markdown("\n")
@@ -308,14 +343,19 @@ if __name__ == "__main__":
     elif button3:
         new_query = "Τι αναφέρουν οι συχνές ερωτήσεις και οι κανονισμοί σχετικά με τον δανεισμό στις βιβλιοθήκες του ΔΙΠΑΕ;"
         source_label = "Κουμπί: Δανεισμός & FAQ"
-    elif user_query:
-        new_query = user_query
+    elif user_query and user_query.strip():
+        new_query = user_query.strip()
         source_label = "Ελεύθερο κείμενο"
 
     if new_query:
-        with st.spinner("Αναζήτηση στα δεδομένα των βιβλιοθηκών..."):
-            reply = generate_reply(new_query, source_label, client, st.session_state.current_qa)
-        st.session_state.current_qa = {"question": new_query, "answer": reply}
+        now = time.time()
+        if now - st.session_state.last_request_ts < COOLDOWN_SECONDS:
+            st.warning("Παρακαλώ περιμένετε 2 δευτερόλεπτα πριν στείλετε νέα ερώτηση.")
+        else:
+            st.session_state.last_request_ts = now
+            with st.spinner("Αναζήτηση στα δεδομένα των βιβλιοθηκών..."):
+                reply = generate_reply(new_query, source_label, client, st.session_state.current_qa)
+            st.session_state.current_qa = {"question": new_query[:MAX_QUERY_LENGTH], "answer": reply}
 
     if st.session_state.current_qa is None:
         st.chat_message("assistant", avatar=ASSISTANT_AVATAR).write(WELCOME_MESSAGE)
