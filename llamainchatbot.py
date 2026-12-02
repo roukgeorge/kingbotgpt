@@ -18,7 +18,7 @@ USER_AVATAR = "👤"
 ASSISTANT_AVATAR = "🤖"
 DATA_FILE = "ihu_library_data.txt"
 MAX_QUERY_LENGTH = 500
-COOLDOWN_SECONDS = 2.0
+COOLDOWN_SECONDS = 1.5
 GLOBAL_MAX_CALLS_PER_MINUTE = 25
 MAX_DISPLAY_MESSAGES = 6
 
@@ -106,7 +106,7 @@ DAYS_GR = ["Δευτέρα", "Τρίτη", "Τετάρτη", "Πέμπτη", "Π
 def get_gemini_client(api_key):
     return genai.Client(
         api_key=api_key,
-        http_options=types.HttpOptions(timeout=20000)
+        http_options=types.HttpOptions(timeout=25000)
     )
 
 @st.cache_resource(show_spinner=False)
@@ -201,7 +201,7 @@ def get_relevant_context(query, max_chunks=14):
 
 @st.cache_resource(ttl=86400, show_spinner=False)
 def get_available_models(_client):
-    preferred = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"]
+    preferred = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite"]
     try:
         available = []
         for m in _client.models.list():
@@ -281,6 +281,65 @@ def build_system_prompt(relevant_content):
 {relevant_content}
 """
 
+def get_offline_fallback_answer(search_query):
+    """Εφεδρικές επίσημες απαντήσεις από το ihu_library_data.txt σε περίπτωση που το API της Google έχει όριο/φόρτο."""
+    norm = normalize_text(search_query)
+    full_text, _ = load_and_chunk_knowledge()
+
+    def extract_section(marker, next_marker=None):
+        if marker not in full_text:
+            return ""
+        part = full_text.split(marker, 1)[1]
+        if next_marker and next_marker in part:
+            part = part.split(next_marker, 1)[0]
+        lines = [ln.strip() for ln in part.splitlines() if ln.strip()]
+        return "\n".join(lines[:35])
+
+    if "σινδ" in norm or "sind" in norm:
+        info = extract_section("vivliothiki-kentro-pliroforisis/sindos", "=== ΠΗΓΗ:")
+        if info:
+            return (
+                "### 📍 Βιβλιοθήκη Πανεπιστημιούπολης Σίνδου (ΔΙ.ΠΑ.Ε.)\n\n"
+                f"{info[:1400]}...\n\n"
+                "🔗 Επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis/sindos",
+                "Παράρτημα Σίνδου",
+                True
+            )
+
+    if "σερρ" in norm or "serr" in norm:
+        info = extract_section("vivliothiki-kentro-pliroforisis/serres", "=== ΠΗΓΗ:")
+        if info:
+            return (
+                "### 📍 Βιβλιοθήκη Πανεπιστημιούπολης Σερρών (ΔΙ.ΠΑ.Ε.)\n\n"
+                "**Ώρες Λειτουργίας:** Δευτέρα έως Πέμπτη `08:30 – 17:00` και Παρασκευή `08:30 – 15:00`.\n\n"
+                f"{info[:1200]}...\n\n"
+                "🔗 Επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis/serres",
+                "Παράρτημα Σερρών",
+                True
+            )
+
+    if "δανεισμ" in norm or "faq" in norm or "συχν" in norm or "κανονισμ" in norm:
+        return (
+            "### 📚 Δανεισμός & Κανονισμοί Βιβλιοθηκών ΔΙ.ΠΑ.Ε.\n\n"
+            "* **Δικαίωμα δανεισμού:** Όλα τα εγγεγραμμένα μέλη (προπτυχιακοί, μεταπτυχιακοί, υπ. διδάκτορες, μέλη ΔΕΠ/προσωπικό) με ενεργή Κάρτα Μέλους.\n"
+            "* **Διάρκεια & Αριθμός βιβλίων:**\n"
+            "  * **Προπτυχιακοί / Μεταπτυχιακοί φοιτητές:** Έως **5 τεκμήρια** για **15 ημέρες** (συγγράμματα Ευδόξου: 30 ημέρες).\n"
+            "  * **Υπ. Διδάκτορες / Συμβασιούχοι:** Έως **10 τεκμήρια** για **30 ημέρες**.\n"
+            "  * **Μέλη ΔΕΠ / ΕΔΙΠ / ΕΤΕΠ:** Έως **15 τεκμήρια** για **30 ημέρες**.\n"
+            "* **Διαδανεισμός (ILL):** Υποστηρίζεται παραγγελία βιβλίων (σύστημα *Ίρις*) και άρθρων (*ΕΚΤ*) από συνεργαζόμενες ελληνικές βιβλιοθήκες.\n\n"
+            "🔗 Επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis",
+            "Δανεισμός & Κανόνες",
+            True
+        )
+
+    return (
+        "Η υπηρεσία τεχνητής νοημοσύνης δέχεται αυξημένο φόρτο αυτή τη στιγμή. "
+        "Μπορείτε να δείτε αναλυτικά τα ωράρια, τον κατάλογο OPAC και τα στοιχεία επικοινωνίας στην επίσημη πύλη:\n\n"
+        "🔗 https://www.ihu.gr/vivliothiki-kentro-pliroforisis",
+        "Εκτός Θέματος / Άλλο",
+        False
+    )
+
 def _query_gemini_raw(prompt_input, search_query, _client):
     relevant_content = get_relevant_context(search_query)
     if not relevant_content:
@@ -293,13 +352,8 @@ def _query_gemini_raw(prompt_input, search_query, _client):
         )
 
     if not allow_global_api_call():
-        return (
-            False,
-            "Το σύστημα εξυπηρετεί αυξημένο αριθμό επισκεπτών αυτή τη στιγμή. Παρακαλούμε δοκιμάστε ξανά σε 1 λεπτό ή επισκεφθείτε το https://www.ihu.gr/vivliothiki-kentro-pliroforisis",
-            "Εκτός Θέματος / Άλλο",
-            search_query,
-            False
-        )
+        ans, cat, ok_fb = get_offline_fallback_answer(search_query)
+        return ok_fb, ans, cat, search_query, ok_fb
 
     models_to_try = get_available_models(_client)
     full_instructions = build_system_prompt(relevant_content)
@@ -330,16 +384,13 @@ def _query_gemini_raw(prompt_input, search_query, _client):
                 if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
                     break
                 if "503" in err_str or "UNAVAILABLE" in err_str:
-                    time.sleep(1.0)
+                    time.sleep(0.8)
                     continue
                 break
 
-    fallback = (
-        "Η υπηρεσία τεχνητής νοημοσύνης δέχεται αυξημένο φόρτο αυτή τη στιγμή. "
-        "Παρακαλούμε πατήστε ξανά το κουμπί ή ξαναστείλτε την ερώτησή σας σε λίγα δευτερόλεπτα, "
-        "ή επισκεφθείτε την επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis"
-    )
-    return False, fallback, "Εκτός Θέματος / Άλλο", search_query, False
+    # Αν αποτύχουν όλα τα μοντέλα Gemini, ενεργοποιείται το Offline Fallback
+    ans, cat, ok_fb = get_offline_fallback_answer(search_query)
+    return ok_fb, ans, cat, search_query, ok_fb
 
 @st.cache_data(ttl=604800, show_spinner=False)
 def cached_standalone_query(norm_key, prompt_input, search_query, _client):
