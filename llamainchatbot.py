@@ -180,7 +180,7 @@ def load_and_chunk_knowledge():
 
     return full_text, chunks
 
-def get_relevant_context(query, max_chunks=8):
+def get_relevant_context(query, max_chunks=9):
     full_text, chunks = load_and_chunk_knowledge()
     if len(full_text) <= 45000 or not chunks:
         return full_text
@@ -194,7 +194,7 @@ def get_relevant_context(query, max_chunks=8):
     for idx, (chunk_text, chunk_stems) in enumerate(chunks):
         score = sum(1 for s in query_stems if any(cs.startswith(s) or s.startswith(cs) for cs in chunk_stems))
         if any(k in chunk_text for k in ["08:", "08.", "09:", "14:", "15:", "16:", "17:", "2310", "23210", "Ωράριο", "Ώρες", "Τηλ"]):
-            score += 1
+            score += 2
         scored.append((score, idx, chunk_text))
 
     scored.sort(key=lambda x: (-x[0], x[1]))
@@ -267,9 +267,10 @@ def build_system_prompt(relevant_content):
 2. Θέματα εκτός Βιβλιοθήκης (π.χ. Γραμματείες, βαθμολογίες, σίτιση, εγγραφές): Εξήγησε ευγενικά ότι δεν έχεις πρόσβαση σε στοιχεία Γραμματειών/Φοιτητικής Μέριμνας και παρέπεμψε στην κεντρική ιστοσελίδα του Ιδρύματος (https://www.ihu.gr).
 3. Γλώσσα & Ορθογραφία: Αν η ερώτηση είναι στα Ελληνικά, σε Greeklish ή έχει ορθογραφικά λάθη, κατανόησέ την κανονικά και απάντησε σε σωστά Ελληνικά. Αν η ερώτηση είναι εξ ολοκλήρου στα Αγγλικά, απάντησε στα Αγγλικά.
 4. Βασίσου ΑΠΟΚΛΕΙΣΤΙΚΑ στα παρακάτω επίσημα κείμενα των Βιβλιοθηκών του ΔΙΠΑΕ. Αν η ερώτηση αναφέρεται στο "τώρα" ή "σήμερα", χρησιμοποίησε την τρέχουσα ημέρα/ώρα Ελλάδας που σου δόθηκε παραπάνω. Τα Σαββατοκύριακα και τις επίσημες αργίες οι βιβλιοθήκες είναι κλειστές (εκτός αν αναφέρεται διαφορετικά στα κείμενα).
-5. Ύφος & Δομή: Απάντησε άμεσα, περιεκτικά και ευανάγνωστα με κουκκίδες (bullet points), χωρίς περιττούς προλόγους. Αν ζητηθεί αναζήτηση συγκεκριμένου τίτλου βιβλίου ή συγγράμματος, παρέπεμψε στον Ηλεκτρονικό Κατάλογο (OPAC) ή στην υπηρεσία Εύδοξος.
-6. Ανέφερε στο τέλος τη σχετική επίσημη σελίδα (URL) εφόσον υπάρχει στα κείμενα, αλλιώς το https://www.ihu.gr/vivliothiki-kentro-pliroforisis.
-7. Μόνο αν μια πληροφορία λείπει πραγματικά από τα παρακάτω κείμενα, δήλωσέ το ξεκάθαρα σε 1-2 προτάσεις και παρέπεμψε στην κεντρική σελίδα της Βιβλιοθήκης ΔΙΠΑΕ (https://www.ihu.gr/vivliothiki-kentro-pliroforisis).
+5. Όταν ρωτούν για τη Σίνδο ή τις Σέρρες, συμπεριέλαβε ΠΑΝΤΑ ξεκάθαρα το ωράριο λειτουργίας, τα τηλέφωνα επικοινωνίας και τις κύριες υπηρεσίες όπως αναφέρονται στα κείμενα.
+6. Ύφος & Δομή: Απάντησε άμεσα, περιεκτικά και ευανάγνωστα με κουκκίδες (bullet points), χωρίς περιττούς προλόγους. Αν ζητηθεί αναζήτηση συγκεκριμένου τίτλου βιβλίου ή συγγράμματος, παρέπεμψε στον Ηλεκτρονικό Κατάλογο (OPAC) ή στην υπηρεσία Εύδοξος.
+7. Ανέφερε στο τέλος τη σχετική επίσημη σελίδα (URL) εφόσον υπάρχει στα κείμενα, αλλιώς το https://www.ihu.gr/vivliothiki-kentro-pliroforisis.
+8. Μόνο αν μια πληροφορία λείπει πραγματικά από τα παρακάτω κείμενα, δήλωσέ το ξεκάθαρα σε 1-2 προτάσεις και παρέπεμψε στην κεντρική σελίδα της Βιβλιοθήκης ΔΙΠΑΕ (https://www.ihu.gr/vivliothiki-kentro-pliroforisis).
 
 ΜΟΡΦΗ ΕΞΟΔΟΥ (ΑΥΣΤΗΡΑ JSON):
 Επίστρεψε ΑΠΟΚΛΕΙΣΤΙΚΑ ένα έγκυρο αντικείμενο JSON με τα εξής 4 πεδία:
@@ -282,20 +283,34 @@ def build_system_prompt(relevant_content):
 {relevant_content}
 """
 
+def extract_sindos_hours_from_kb():
+    """Εντοπίζει τυχόν γραμμή ωραρίου μέσα στην ενότητα Σίνδου του ihu_library_data.txt."""
+    full_text, _ = load_and_chunk_knowledge()
+    if "vivliothiki-kentro-pliroforisis/sindos" in full_text:
+        part = full_text.split("vivliothiki-kentro-pliroforisis/sindos", 1)[1]
+        if "=== ΠΗΓΗ:" in part:
+            part = part.split("=== ΠΗΓΗ:", 1)[0]
+        m = re.search(r"(?:Ωράριο|Ώρες λειτουργίας)[^.\n]{5,180}", part, flags=re.IGNORECASE)
+        if m:
+            return m.group(0).strip()
+    return "Δευτέρα – Παρασκευή (αναλυτικά ανά τμήμα στη σελίδα της Βιβλιοθήκης Σίνδου)"
+
 def get_offline_fallback_answer(search_query):
     """Καθαρές, δομημένες εφεδρικές απαντήσεις (ΔΕΝ αποθηκεύονται στην cache)."""
     norm = normalize_text(search_query)
 
     if "σινδ" in norm or "sind" in norm:
+        sindos_hours = extract_sindos_hours_from_kb()
         return (
             "### 📍 Τμήμα Βιβλιοθήκης Αλεξάνδρειας Πανεπιστημιούπολης (Σίνδος)\n\n"
             "* **Διεύθυνση:** Αλεξάνδρεια Πανεπιστημιούπολη Σίνδου, Τ.Θ. 141, 57400 Σίνδος, Θεσσαλονίκη\n"
+            f"* **Ωράριο Λειτουργίας:** {sindos_hours}\n"
             "* **Κύριες Υπηρεσίες:**\n"
             "  * Δανεισμός & Διαδανεισμός έντυπου υλικού (μέσω Κάρτας Μέλους)\n"
             "  * Σπουδαστήρια & Νησίδα Η/Υ – Ηλεκτρονικό Αναγνωστήριο\n"
             "  * Υπηρεσία Εύδοξος & Σεμινάρια Πληροφοριακού Γραμματισμού\n"
             "  * Ηλεκτρονικός Κατάλογος (OPAC), Ιδρυματικό Αποθετήριο, Ηλεκτρονικά Περιοδικά/Βιβλία (HEAL-Link) & TurnItIn\n"
-            "* **Αναλυτικά ωράρια, τηλέφωνα προσωπικού & επικοινωνία:**\n"
+            "* **Τηλέφωνα προσωπικού & επικοινωνία:**\n"
             "  🔗 https://www.ihu.gr/vivliothiki-kentro-pliroforisis/sindos",
             "Παράρτημα Σίνδου",
             True
@@ -327,6 +342,19 @@ def get_offline_fallback_answer(search_query):
             "* **Διαδανεισμός (ILL):** Παραγγελία βιβλίων (*Ίρις*) και επιστημονικών άρθρων (*ΕΚΤ*) από άλλες ακαδημαϊκές βιβλιοθήκες.\n\n"
             "🔗 Επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis",
             "Δανεισμός & Κανόνες",
+            True
+        )
+
+    if any(k in norm for k in ["πληροφορ", "βοηθ", "υπηρεσ", "τι αλλ", "τι καν", "θεματ", "help", "info"]):
+        return (
+            "### 💡 Πώς μπορώ να σας βοηθήσω;\n\n"
+            "Μπορείτε να με ρωτήσετε για οποιοδήποτε θέμα αφορά τις **Βιβλιοθήκες του ΔΙ.ΠΑ.Ε.**:\n\n"
+            "* **🕒 Ωράρια & Επικοινωνία:** Ώρες λειτουργίας, διευθύνσεις και τηλέφωνα προσωπικού (Σίνδος, Σέρρες, Θέρμη, Κιλκίς, Κατερίνη).\n"
+            "* **📖 Δανεισμός & Εύδοξος:** Δικαιώματα δανεισμού, όρια βιβλίων, ανανεώσεις, διαδανεισμός (*Ίρις* / ΕΚΤ) και συγγράμματα Ευδόξου.\n"
+            "* **💻 Ηλεκτρονικές Πηγές:** Online Κατάλογος (OPAC), Ιδρυματικό Αποθετήριο, ηλεκτρονικά περιοδικά/βιβλία (HEAL-Link) και έλεγχος λογοκλοπής (**TurnItIn**).\n"
+            "* **🎓 Πληροφοριακός Γραμματισμός:** Εκπαιδευτικά σεμινάρια και χρήση νησίδων Η/Υ.\n\n"
+            "🔗 Επίσημη πύλη: https://www.ihu.gr/vivliothiki-kentro-pliroforisis",
+            "Ηλεκτρονικές Πηγές & Βάσεις",
             True
         )
 
@@ -380,6 +408,7 @@ def _query_gemini_raw(prompt_input, search_query, _client):
             except Exception as e:
                 err_str = str(e)
                 if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
+                    time.sleep(1.2)
                     break
                 if "503" in err_str or "UNAVAILABLE" in err_str:
                     time.sleep(0.8)
@@ -390,15 +419,17 @@ def _query_gemini_raw(prompt_input, search_query, _client):
     return False, ans, cat, search_query, ok_fb
 
 @st.cache_data(ttl=604800, show_spinner=False)
-def cached_standalone_query_v4(norm_key, prompt_input, search_query, _client):
+def cached_standalone_query_v5(norm_key, prompt_input, search_query, _client):
     return _query_gemini_raw(prompt_input, search_query, _client)
 
 def is_contextual_followup(query_text):
+    norm = normalize_text(query_text)
+    if any(p in norm for p in ["τι αλλ", "περισσοτερ", "αυτο", "εκει", "ποιο ειναι", "τι ωρα"]):
+        return True
     words = query_text.split()
     if len(words) > 4:
         return False
-    standalone_topics = ["δανεισμ", "καταλογ", "ευδοξ", "αποθετηρ", "turnitin", "ωραρ", "τηλεφων", "διευθυνσ"]
-    norm = normalize_text(query_text)
+    standalone_topics = ["δανεισμ", "καταλογ", "ευδοξ", "αποθετηρ", "turnitin", "τηλεφων", "διευθυνσ"]
     return not any(t in norm for t in standalone_topics)
 
 def generate_reply(user_query, source_label, client, prev_qa=None):
@@ -412,7 +443,7 @@ def generate_reply(user_query, source_label, client, prev_qa=None):
         prompt_input = (
             f"Προηγούμενη ερώτηση χρήστη: {safe_prev_q}\n"
             f"Προηγούμενη απάντηση: {safe_prev_a}\n\n"
-            f"Νέα σύντομη ερώτηση χρήστη: {safe_query}"
+            f"Νέα ερώτηση χρήστη: {safe_query}"
         )
         is_ai, answer, category, sanitized_q, answered = _query_gemini_raw(prompt_input, search_query, client)
     else:
@@ -421,9 +452,9 @@ def generate_reply(user_query, source_label, client, prev_qa=None):
         time_sensitive = any(w in normalize_text(safe_query) for w in ["τωρα", "σημερα", "ανοιχτ", "κλειστ", "now", "today", "open"])
         time_bucket = datetime.now(ZoneInfo("Europe/Athens")).strftime("%Y-%m-%d-%H") if time_sensitive else "static"
         norm_key = f"{time_bucket}:{normalize_text(search_query).strip()}"
-        is_ai, answer, category, sanitized_q, answered = cached_standalone_query_v4(norm_key, prompt_input, search_query, client)
+        is_ai, answer, category, sanitized_q, answered = cached_standalone_query_v5(norm_key, prompt_input, search_query, client)
         if not is_ai:
-            cached_standalone_query_v4.clear()
+            cached_standalone_query_v5.clear()
 
     log_anonymous_stat_async(source_label, category, sanitized_q, answered)
     return answer
@@ -531,7 +562,6 @@ if __name__ == "__main__":
         new_query = user_query.strip()
         source_label = "Ελεύθερο κείμενο"
 
-    # Προβολή υπάρχοντος ιστορικού
     if not st.session_state.messages and not new_query:
         st.chat_message("assistant", avatar=ASSISTANT_AVATAR).write(WELCOME_MESSAGE)
     else:
@@ -539,7 +569,6 @@ if __name__ == "__main__":
             avatar = USER_AVATAR if msg["role"] == "user" else ASSISTANT_AVATAR
             st.chat_message(msg["role"], avatar=avatar).write(msg["content"])
 
-    # Επεξεργασία νέας ερώτησης με άμεση εμφάνιση της ερώτησης στη ροή
     if new_query:
         now = time.time()
         if now - st.session_state.last_request_ts < COOLDOWN_SECONDS:
