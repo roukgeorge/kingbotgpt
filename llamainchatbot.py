@@ -35,8 +35,9 @@ WELCOME_MESSAGE = (
 STOPWORDS = {
     "και", "για", "απο", "στη", "στην", "στο", "στον", "στης", "στους", "στις",
     "των", "του", "της", "τον", "την", "ενα", "μια", "ενας", "ειναι", "εχει",
-    "εχουν", "πως", "ποιο", "ποια", "ποιος", "ποιες", "τι", "ωρα",
-    "μπορω", "θελω", "σχετικα", "με", "σε", "ως", "οτι", "αν", "θα", "να", "τα", "οι", "το"
+    "εχουν", "πως", "ποιο", "ποια", "ποιος", "ποιες", "τι", "ωρα", "ωρες",
+    "μπορω", "θελω", "σχετικα", "με", "σε", "ως", "οτι", "αν", "θα", "να", "τα", "οι", "το",
+    "βιβλιοθηκη", "βιβλιοθηκης", "βιβλιοθηκες", "διπαε"
 }
 
 def normalize_greek(text):
@@ -63,7 +64,7 @@ def load_and_chunk_knowledge():
 
     chunks = []
     current_source = "https://www.ihu.gr/vivliothiki-kentro-pliroforisis"
-    chunk_size = 1200
+    chunk_size = 1500
 
     for line in full_text.splitlines():
         line = line.strip()
@@ -78,27 +79,31 @@ def load_and_chunk_knowledge():
 
     return full_text, chunks
 
-def get_relevant_context(query, max_chunks=10):
+def get_relevant_context(query, max_chunks=14):
     full_text, chunks = load_and_chunk_knowledge()
-    if len(full_text) <= 15000 or not chunks:
+    if len(full_text) <= 80000 or not chunks:
         return full_text
+
+    pinned_header = full_text[:3500]
 
     query_stems = extract_stems(query)
     if not query_stems:
-        return "\n\n".join(c[0] for c in chunks[:max_chunks])
+        return pinned_header + "\n\n---\n\n" + "\n\n".join(c[0] for c in chunks[:max_chunks])
 
     scored = []
     for idx, (chunk_text, chunk_stems) in enumerate(chunks):
         score = sum(1 for s in query_stems if any(cs.startswith(s) or s.startswith(cs) for cs in chunk_stems))
+        if any(k in chunk_text for k in ["08:", "08.", "09:", "14:", "15:", "16:", "17:", "2310", "23210", "Ωράριο", "Ώρες", "Τηλ"]):
+            score += 1
         scored.append((score, idx, chunk_text))
 
     scored.sort(key=lambda x: (-x[0], x[1]))
     top_chunks = sorted(scored[:max_chunks], key=lambda x: x[1])
-    return "\n\n---\n\n".join(c[2] for c in top_chunks)
+    return pinned_header + "\n\n=== ΕΠΙΠΛΕΟΝ ΑΠΟΣΠΑΣΜΑΤΑ ===\n\n" + "\n\n---\n\n".join(c[2] for c in top_chunks)
 
 @st.cache_resource(ttl=86400, show_spinner=False)
 def get_available_models(_client):
-    preferred = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite"]
+    preferred = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"]
     try:
         available = []
         for m in _client.models.list():
@@ -151,26 +156,27 @@ def build_system_prompt(relevant_content):
 Απαντάς πάντα στα ελληνικά με ευγένεια, σαφήνεια και απόλυτη ακρίβεια.
 
 ΑΥΣΤΗΡΟΙ ΚΑΝΟΝΕΣ:
-1. Οι Βιβλιοθήκες του ΔΙΠΑΕ λειτουργούν αποκλειστικά σε Σίνδο, Σέρρες και Θέρμη. Δεν λειτουργούν σε άλλες πόλεις.
-2. Βασίσου ΑΠΟΚΛΕΙΣΤΙΚΑ στα παρακάτω επίσημα αποσπάσματα των Βιβλιοθηκών του ΔΙΠΑΕ. Μην επινοείς κανόνες, ώρες ή αριθμούς.
-3. Όταν απαντάς, ανέφερε στο τέλος τη σχετική επίσημη σελίδα (URL) εφόσον αναφέρεται στα αποσπάσματα, αλλιώς το https://www.ihu.gr/vivliothiki-kentro-pliroforisis.
-4. Αν μια πληροφορία δεν υπάρχει καθόλου στα παρακάτω αποσπάσματα, δήλωσε ξεκάθαρα ότι δεν αναφέρεται αναλυτικά στις διαθέσιμες πληροφορίες και πρότεινε στον χρήστη να επισκεφθεί την επίσημη ιστοσελίδα (https://www.ihu.gr/vivliothiki-kentro-pliroforisis) ή να επικοινωνήσει απευθείας με το προσωπικό της βιβλιοθήκης (αναφέροντας και τα σχετικά τηλέφωνα ή email, αν υπάρχουν).
+1. Οι Βιβλιοθήκες του ΔΙΠΑΕ λειτουργούν αποκλειστικά σε Σίνδο, Σέρρες και Θέρμη.
+2. Βασίσου ΑΠΟΚΛΕΙΣΤΙΚΑ στα παρακάτω επίσημα κείμενα των Βιβλιοθηκών του ΔΙΠΑΕ. Αν η ερώτηση είναι ελλιπής (π.χ. "Στις Σέρρες;" ή "Ποιες ώρες λειτουργεί;"), λάβε υπόψη το προηγούμενο μήνυμα της συζήτησης.
+3. Αν ρωτούν γενικά "ποιο είναι το ωράριο της βιβλιοθήκης;" χωρίς πόλη, δώσε συνοπτικά τα ωράρια ΚΑΙ για τα 3 παραρτήματα (Σίνδος, Σέρρες, Θέρμη) αν αναφέρονται στα κείμενα.
+4. Ανέφερε στο τέλος τη σχετική επίσημη σελίδα (URL) εφόσον αναφέρεται στα κείμενα, αλλιώς το https://www.ihu.gr/vivliothiki-kentro-pliroforisis.
+5. Μόνο αν μια πληροφορία λείπει πραγματικά από τα παρακάτω κείμενα, δήλωσέ το ξεκάθαρα και δώσε τα στοιχεία επικοινωνίας (τηλέφωνο/email) της αντίστοιχης βιβλιοθήκης.
 
 ΜΟΡΦΗ ΕΞΟΔΟΥ (ΑΥΣΤΗΡΑ JSON):
 Επίστρεψε ΑΠΟΚΛΕΙΣΤΙΚΑ ένα έγκυρο αντικείμενο JSON με τα εξής 4 πεδία:
 - "answer": Η αναλυτική απάντησή σου στα ελληνικά (με Markdown μορφοποίηση).
 - "category": Μία από τις εξής κατηγορίες: "Ωράριο Λειτουργίας", "Δανεισμός & Κανόνες", "Παράρτημα Σίνδου", "Παράρτημα Σερρών", "Παράρτημα Θέρμης", "Ηλεκτρονικές Πηγές & Βάσεις", "Επικοινωνία & Προσωπικό", "Άλλο".
-- "sanitized_question": Η ερώτηση του χρήστη όπως ακριβώς γράφτηκε, ΑΛΛΑ αν περιέχει ονοματεπώνυμο, Αριθμό Μητρώου, email ή τηλέφωνο, αντικατάστησέ τα με "[ΑΝΩΝΥΜΟ]" για συμμόρφωση με τον GDPR.
-- "answered": true αν η απάντηση βρέθηκε στα παρακάτω αποσπάσματα, ή false αν η πληροφορία δεν υπήρχε και παρέπεμψες στο προσωπικό.
+- "sanitized_question": Η ερώτηση του χρήστη όπως γράφτηκε, αντικαθιστώντας τυχόν ονοματεπώνυμο, ΑΜ, email ή τηλέφωνο με "[ΑΝΩΝΥΜΟ]".
+- "answered": true αν έδωσες ουσιαστική απάντηση από τα κείμενα, ή false μόνο αν η πληροφορία έλειπε εντελώς.
 
-ΣΧΕΤΙΚΑ ΑΠΟΣΠΑΣΜΑΤΑ ΒΙΒΛΙΟΘΗΚΩΝ ΔΙΠΑΕ:
+ΕΠΙΣΗΜΑ ΚΕΙΜΕΝΑ ΒΙΒΛΙΟΘΗΚΩΝ ΔΙΠΑΕ:
 {relevant_content}
 """
 
 @st.cache_data(ttl=604800, show_spinner=False)
-def cached_ai_query(normalized_key, user_query, _client):
+def cached_ai_query(cache_key, prompt_input, search_query, _client):
     models_to_try = get_available_models(_client)
-    relevant_content = get_relevant_context(user_query)
+    relevant_content = get_relevant_context(search_query)
     full_instructions = build_system_prompt(relevant_content)
 
     for model_name in models_to_try[:4]:
@@ -178,7 +184,7 @@ def cached_ai_query(normalized_key, user_query, _client):
             try:
                 response = _client.models.generate_content(
                     model=model_name,
-                    contents=user_query,
+                    contents=prompt_input,
                     config=types.GenerateContentConfig(
                         system_instruction=full_instructions,
                         temperature=0.0,
@@ -191,15 +197,13 @@ def cached_ai_query(normalized_key, user_query, _client):
                         True,
                         data.get("answer", ""),
                         data.get("category", "Άλλο"),
-                        data.get("sanitized_question", user_query),
+                        data.get("sanitized_question", search_query),
                         bool(data.get("answered", True))
                     )
             except Exception as e:
                 err_str = str(e)
-                # Αν εξαντλήθηκε το όριο (429), πάμε αμέσως στο επόμενο μοντέλο χωρίς αναμονή
                 if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
                     break
-                # Αν έχει στιγμιαία κίνηση (503), δοκιμάζουμε 1 φορά μετά από 1 δευτερόλεπτο
                 if "503" in err_str or "UNAVAILABLE" in err_str:
                     time.sleep(1.0)
                     continue
@@ -210,11 +214,22 @@ def cached_ai_query(normalized_key, user_query, _client):
         "Παρακαλούμε πατήστε ξανά το κουμπί ή ξαναστείλτε την ερώτησή σας σε λίγα δευτερόλεπτα, "
         "ή επισκεφθείτε την επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis"
     )
-    return False, fallback, "Άλλο", user_query, False
+    return False, fallback, "Άλλο", search_query, False
 
-def generate_reply(user_query, source_label, client):
-    norm_key = normalize_greek(user_query).strip()
-    ok, answer, category, sanitized_q, answered = cached_ai_query(norm_key, user_query, client)
+def generate_reply(user_query, source_label, client, prev_qa=None):
+    if prev_qa and len(user_query.split()) <= 5:
+        search_query = f"{prev_qa['question']} {user_query}"
+        prompt_input = (
+            f"Προηγούμενη ερώτηση χρήστη: {prev_qa['question']}\n"
+            f"Προηγούμενη απάντηση: {prev_qa['answer'][:300]}\n\n"
+            f"Νέα ερώτηση χρήστη: {user_query}"
+        )
+    else:
+        search_query = user_query
+        prompt_input = user_query
+
+    norm_key = normalize_greek(search_query).strip()
+    ok, answer, category, sanitized_q, answered = cached_ai_query(norm_key, prompt_input, search_query, client)
     if not ok:
         cached_ai_query.clear()
     log_anonymous_stat_async(source_label, category, sanitized_q, answered)
@@ -299,7 +314,7 @@ if __name__ == "__main__":
 
     if new_query:
         with st.spinner("Αναζήτηση στα δεδομένα των βιβλιοθηκών..."):
-            reply = generate_reply(new_query, source_label, client)
+            reply = generate_reply(new_query, source_label, client, st.session_state.current_qa)
         st.session_state.current_qa = {"question": new_query, "answer": reply}
 
     if st.session_state.current_qa is None:
