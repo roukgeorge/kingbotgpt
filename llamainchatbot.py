@@ -106,7 +106,7 @@ DAYS_GR = ["Δευτέρα", "Τρίτη", "Τετάρτη", "Πέμπτη", "Π
 def get_gemini_client(api_key):
     return genai.Client(
         api_key=api_key,
-        http_options=types.HttpOptions(timeout=20000)
+        http_options=types.HttpOptions(timeout=25000)
     )
 
 @st.cache_resource(show_spinner=False)
@@ -281,8 +281,8 @@ def build_system_prompt(relevant_content):
 {relevant_content}
 """
 
-def get_offline_fallback_answer(search_query, last_error=""):
-    """Καθαρές, δομημένες εφεδρικές απαντήσεις όταν το Gemini API έχει όριο/φόρτο."""
+def get_offline_fallback_answer(search_query):
+    """Καθαρές, δομημένες εφεδρικές απαντήσεις (ΔΕΝ αποθηκεύονται στην cache)."""
     norm = normalize_text(search_query)
 
     if "σινδ" in norm or "sind" in norm:
@@ -307,12 +307,9 @@ def get_offline_fallback_answer(search_query, last_error=""):
             "* **Ώρες Λειτουργίας:**\n"
             "  * **Δευτέρα – Πέμπτη:** `08:30 – 17:00`\n"
             "  * **Παρασκευή:** `08:30 – 15:00` *(η εξυπηρέτηση ολοκληρώνεται 15 λεπτά πριν τη λήξη)*\n"
-            "* **Κύριες Υπηρεσίες:**\n"
-            "  * Δανειστική συλλογή (~60.500 τίτλοι) & Διαδανεισμός (*Ίρις* / ΕΚΤ)\n"
-            "  * Αναγνωστήριο & Νησίδα Η/Υ (συμπεριλαμβανομένων 6 σταθμών προσβασιμότητας & εκτυπωτή Braille)\n"
-            "  * Υπηρεσία Εύδοξος, Online Κατάλογος (OPAC) & Ιδρυματικό Αποθετήριο\n"
-            "* **Αναλυτικά τηλέφωνα προσωπικού & επικοινωνία:**\n"
-            "  🔗 https://www.ihu.gr/vivliothiki-kentro-pliroforisis/serres",
+            "* **Τηλέφωνα Επικοινωνίας:** `23210 49265`, `23210 49269`\n"
+            "* **Κύριες Υπηρεσίες:** Δανεισμός & Διαδανεισμός (*Ίρις*), Εύδοξος, Online Κατάλογος (OPAC), Ιδρυματικό Αποθετήριο, Νησίδα Η/Υ.\n\n"
+            "🔗 Επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis/serres",
             "Παράρτημα Σερρών",
             True
         )
@@ -332,9 +329,8 @@ def get_offline_fallback_answer(search_query, last_error=""):
             True
         )
 
-    err_hint = f" *(Κωδικός: {last_error[:60]})*" if last_error else ""
     return (
-        f"Η υπηρεσία τεχνητής νοημοσύνης δέχεται αυξημένο φόρτο αυτή τη στιγμή{err_hint}. "
+        "Η υπηρεσία τεχνητής νοημοσύνης δέχεται αυξημένο φόρτο αυτή τη στιγμή. "
         "Μπορείτε να δείτε αναλυτικά τα ωράρια, τον κατάλογο OPAC και τα στοιχεία επικοινωνίας στην επίσημη πύλη:\n\n"
         "🔗 https://www.ihu.gr/vivliothiki-kentro-pliroforisis",
         "Εκτός Θέματος / Άλλο",
@@ -342,6 +338,7 @@ def get_offline_fallback_answer(search_query, last_error=""):
     )
 
 def _query_gemini_raw(prompt_input, search_query, _client):
+    """Επιστρέφει (is_ai_success, answer, category, sanitized_q, answered_for_stats)."""
     relevant_content = get_relevant_context(search_query)
     if not relevant_content:
         return (
@@ -353,12 +350,11 @@ def _query_gemini_raw(prompt_input, search_query, _client):
         )
 
     if not allow_global_api_call():
-        ans, cat, ok_fb = get_offline_fallback_answer(search_query, "RATE_LIMIT")
-        return ok_fb, ans, cat, search_query, ok_fb
+        ans, cat, ok_fb = get_offline_fallback_answer(search_query)
+        return False, ans, cat, search_query, ok_fb
 
     models_to_try = get_available_models(_client)
     full_instructions = build_system_prompt(relevant_content)
-    last_err = ""
 
     for model_name in models_to_try[:4]:
         for attempt in range(2):
@@ -382,19 +378,20 @@ def _query_gemini_raw(prompt_input, search_query, _client):
                         bool(data.get("answered", True))
                     )
             except Exception as e:
-                last_err = f"{model_name}: {str(e)}"
-                if "429" in last_err or "RESOURCE_EXHAUSTED" in last_err:
+                err_str = str(e)
+                if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
                     break
-                if "503" in last_err or "UNAVAILABLE" in last_err:
+                if "503" in err_str or "UNAVAILABLE" in err_str:
                     time.sleep(0.8)
                     continue
                 break
 
-    ans, cat, ok_fb = get_offline_fallback_answer(search_query, last_err)
-    return ok_fb, ans, cat, search_query, ok_fb
+    # Επιστρέφουμε is_ai_success=False ώστε να ΜΗΝ αποθηκευτεί το fallback στην 7ήμερη cache
+    ans, cat, ok_fb = get_offline_fallback_answer(search_query)
+    return False, ans, cat, search_query, ok_fb
 
 @st.cache_data(ttl=604800, show_spinner=False)
-def cached_standalone_query(norm_key, prompt_input, search_query, _client):
+def cached_standalone_query_v2(norm_key, prompt_input, search_query, _client):
     return _query_gemini_raw(prompt_input, search_query, _client)
 
 def is_contextual_followup(query_text):
@@ -418,16 +415,16 @@ def generate_reply(user_query, source_label, client, prev_qa=None):
             f"Προηγούμενη απάντηση: {safe_prev_a}\n\n"
             f"Νέα σύντομη ερώτηση χρήστη: {safe_query}"
         )
-        ok, answer, category, sanitized_q, answered = _query_gemini_raw(prompt_input, search_query, client)
+        is_ai, answer, category, sanitized_q, answered = _query_gemini_raw(prompt_input, search_query, client)
     else:
         search_query = safe_query
         prompt_input = safe_query
         time_sensitive = any(w in normalize_text(safe_query) for w in ["τωρα", "σημερα", "ανοιχτ", "κλειστ", "now", "today", "open"])
         time_bucket = datetime.now(ZoneInfo("Europe/Athens")).strftime("%Y-%m-%d-%H") if time_sensitive else "static"
         norm_key = f"{time_bucket}:{normalize_text(search_query).strip()}"
-        ok, answer, category, sanitized_q, answered = cached_standalone_query(norm_key, prompt_input, search_query, client)
-        if not ok:
-            cached_standalone_query.clear()
+        is_ai, answer, category, sanitized_q, answered = cached_standalone_query_v2(norm_key, prompt_input, search_query, client)
+        if not is_ai:
+            cached_standalone_query_v2.clear()
 
     log_anonymous_stat_async(source_label, category, sanitized_q, answered)
     return answer
