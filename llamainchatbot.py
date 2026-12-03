@@ -176,30 +176,39 @@ def load_and_chunk_knowledge():
             continue
         for i in range(0, len(line), chunk_size):
             piece = line[i:i + chunk_size]
-            chunks.append((f"[{current_source}]\n{piece}", extract_stems(piece)))
+            chunks.append((f"[{current_source}]\n{piece}", extract_stems(piece), current_source))
 
     return full_text, chunks
 
-def get_relevant_context(query, max_chunks=9):
+def get_relevant_context(query, max_chunks=10):
     full_text, chunks = load_and_chunk_knowledge()
     if len(full_text) <= 45000 or not chunks:
         return full_text
 
-    pinned_header = full_text[:2500]
+    norm_q = normalize_text(query)
+    pinned_header = full_text[:2000]
     query_stems = extract_stems(query)
-    if not query_stems:
-        return pinned_header + "\n\n---\n\n" + "\n\n".join(c[0] for c in chunks[:max_chunks])
+
+    forced_chunks = []
+    if "σερρ" in norm_q or "serr" in norm_q:
+        forced_chunks = [c[0] for c in chunks if "/serres" in c[2]][:5]
+    elif "σινδ" in norm_q or "sind" in norm_q:
+        forced_chunks = [c[0] for c in chunks if "/sindos" in c[2]][:5]
 
     scored = []
-    for idx, (chunk_text, chunk_stems) in enumerate(chunks):
+    for idx, (chunk_text, chunk_stems, _) in enumerate(chunks):
+        if chunk_text in forced_chunks:
+            continue
         score = sum(1 for s in query_stems if any(cs.startswith(s) or s.startswith(cs) for cs in chunk_stems))
-        if any(k in chunk_text for k in ["08:", "08.", "09:", "14:", "15:", "16:", "17:", "2310", "23210", "Ωράριο", "Ώρες", "Τηλ"]):
+        if any(k in chunk_text for k in ["08:", "08.", "09:", "14:", "15:", "16:", "17:", "2310", "23210", "Ωράριο", "Ώρες", "Τηλ", "ωράριο", "ώρες"]):
             score += 2
         scored.append((score, idx, chunk_text))
 
     scored.sort(key=lambda x: (-x[0], x[1]))
-    top_chunks = sorted(scored[:max_chunks], key=lambda x: x[1])
-    return pinned_header + "\n\n=== ΕΠΙΠΛΕΟΝ ΑΠΟΣΠΑΣΜΑΤΑ ===\n\n" + "\n\n---\n\n".join(c[2] for c in top_chunks)
+    remaining_slots = max(3, max_chunks - len(forced_chunks))
+    top_chunks = sorted(scored[:remaining_slots], key=lambda x: x[1])
+    combined = forced_chunks + [c[2] for c in top_chunks]
+    return pinned_header + "\n\n=== ΕΠΙΠΛΕΟΝ ΑΠΟΣΠΑΣΜΑΤΑ ===\n\n" + "\n\n---\n\n".join(combined)
 
 @st.cache_resource(ttl=86400, show_spinner=False)
 def get_available_models(_client):
@@ -420,7 +429,7 @@ def _query_gemini_raw(prompt_input, search_query, _client):
     return False, ans, cat, search_query, ok_fb
 
 @st.cache_data(ttl=604800, show_spinner=False)
-def cached_standalone_query_v5(norm_key, prompt_input, search_query, _client):
+def cached_standalone_query_v6(norm_key, prompt_input, search_query, _client):
     return _query_gemini_raw(prompt_input, search_query, _client)
 
 def is_contextual_followup(query_text):
@@ -452,9 +461,9 @@ def generate_reply(user_query, source_label, client, prev_qa=None):
         time_sensitive = any(w in normalize_text(safe_query) for w in ["τωρα", "σημερα", "ανοιχτ", "κλειστ", "now", "today", "open"])
         time_bucket = datetime.now(ZoneInfo("Europe/Athens")).strftime("%Y-%m-%d-%H") if time_sensitive else "static"
         norm_key = f"{time_bucket}:{normalize_text(search_query).strip()}"
-        is_ai, answer, category, sanitized_q, answered = cached_standalone_query_v5(norm_key, prompt_input, search_query, client)
+        is_ai, answer, category, sanitized_q, answered = cached_standalone_query_v6(norm_key, prompt_input, search_query, client)
         if not is_ai:
-            cached_standalone_query_v5.clear()
+            cached_standalone_query_v6.clear()
 
     log_anonymous_stat_async(source_label, category, sanitized_q, answered)
     return answer
