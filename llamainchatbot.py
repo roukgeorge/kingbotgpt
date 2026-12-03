@@ -81,6 +81,7 @@ STATIC_FACT_SHEET = """
 - Ηλεκτρονικά Βιβλία (E-books): Μέσω πλατφόρμας ProQuest Ebook Central (https://ebookcentral.proquest.com/lib/ihugr-ebooks/home.action). Με εγγραφή με πανεπιστημιακό email επιτρέπεται download/δανεισμός έως 1 έτος (με Adobe Digital Editions).
 - Βάσεις Δεδομένων ΔΙ.ΠΑ.Ε. (https://www.ihu.gr/ucipslib/databases/): Web of Science, Statista (με Research AI), Orbis Europe, Refinitiv Workspace with Datastream, DETAIL Inspiration, KUSELIT, QUALEX.
 - Έλεγχος Λογοκλοπής: TurnItIn & TurnItIn Draft Coach (Office 365).
+- Ιδρυματικό Αποθετήριο & Αυτοαπόθεση: Κατάθεση σε ηλεκτρονική μορφή τεκμηρίων της ακαδημαϊκής κοινότητας ΔΙ.ΠΑ.Ε. (πτυχιακές/μεταπτυχιακές εργασίες, διδακτορικές διατριβές, άρθρα κ.λπ.) με σχετικούς οδηγούς αυτοαπόθεσης στο Ιδρυματικό Αποθετήριο.
 """
 
 try:
@@ -350,6 +351,16 @@ def get_offline_fallback_answer(search_query):
     """Εφεδρικές απαντήσεις βασισμένες στο STATIC_FACT_SHEET όταν το Gemini API έχει φόρτο."""
     norm = normalize_text(search_query)
 
+    if any(k in norm for k in ["αυτοαποθεσ", "πτυχιακ", "μεταπτυχιακ", "διδακτορ", "διατριβ", "αποθετηρ"]):
+        return (
+            "### 📂 Ιδρυματικό Αποθετήριο & Αυτοαπόθεση Εργασιών (ΔΙ.ΠΑ.Ε.)\n\n"
+            "* **Κατάθεση εργασιών:** Τα τεκμήρια (πτυχιακές/μεταπτυχιακές εργασίες, διδακτορικές διατριβές, άρθρα κ.λπ.) κατατίθενται σε ηλεκτρονική μορφή από μέλη της ακαδημαϊκής κοινότητας του ΔΙ.ΠΑ.Ε. σύμφωνα με την Πολιτική περιεχομένου και διαχείρισης του Ιδρυματικού Αποθετηρίου.\n"
+            "* **Οδηγοί αυτοαπόθεσης:** Στην ενότητα του Ιδρυματικού Αποθετηρίου της Βιβλιοθήκης διατίθενται αναλυτικοί οδηγοί αυτοαπόθεσης (για πτυχιακές/μεταπτυχιακές εργασίες, διδακτορικές διατριβές, άρθρα και εισηγήσεις συνεδρίων).\n\n"
+            "🔗 Επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis/sindos",
+            "Ηλεκτρονικές Πηγές & Βάσεις",
+            True
+        )
+
     if "σινδ" in norm or "sind" in norm:
         return (
             "### 📍 Τμήμα Βιβλιοθήκης Αλεξάνδρειας Πανεπιστημιούπολης (Σίνδος)\n\n"
@@ -392,21 +403,21 @@ def get_offline_fallback_answer(search_query):
             "  * **Διδακτικό & Διοικητικό Προσωπικό:** Έως **6 τεκμήρια**.\n"
             "  * *(Υλικό με ένδειξη «ΠΛ» στη ράχη δε δανείζεται — μόνο επιτόπια μελέτη)*.\n"
             "* **Ανανέωση:** Έως **2 ανανεώσεις** (ηλεκτρονικά μέσω OPAC με τον 12ψήφιο αριθμό Barcode της ακαδημαϊκής ταυτότητας, τηλεφωνικά, με email ή αυτοπροσώπως) αυστηρά **πριν** τη λήξη.\n"
-            "* **Ποινές Καθυστέρησης:** 1–15 ημ. → 1 μήνας στέρηση | 16–30 ημ. → 2 μήνες | 31–45 ημ. → 3 μήνες | 46–50 ημ. → 6 μήνες.\n"
+            "* **Ποινές Καθυστέρησης:** 1–15 ημ. → 1 μήνας στέρηση δανεισμού | 16–30 ημ. → 2 μήνες | 31–45 ημ. → 3 μήνες | 46–50 ημ. → 6 μήνες.\n"
             "* **Διαδανεισμός:** Έως **2 βιβλία** για **10 ημέρες** (χωρίς ανανέωση), παραλαβή σε 2–7 ημέρες.\n\n"
             "🔗 Επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis/sindos",
             "Δανεισμός & Κανόνες",
             True
         )
 
-    if any(k in norm for k in ["περιοδικ", "βασε", "turnitin", "heal", "αποθετηρ", "καταλογ", "opac", "ηλεκτρονικ", "ebook", "vpn"]):
+    if any(k in norm for k in ["περιοδικ", "βασε", "turnitin", "heal", "καταλογ", "opac", "ηλεκτρονικ", "ebook", "vpn"]):
         return (
             "### 💻 Ηλεκτρονικές Πηγές, Βάσεις Δεδομένων & TurnItIn\n\n"
             "* **Απομακρυσμένη Πρόσβαση:** Μέσω **Open VPN** του Κέντρου Διαχείρισης Δικτύου ΔΙ.ΠΑ.Ε.\n"
             "* **Ηλεκτρονικά Περιοδικά:** Μέσω της πύλης **HEAL-Link** (`https://www.heal-link.gr/`).\n"
-            "* **Ηλεκτρονικά Βιβλία (E-books):** Μέσω **ProQuest Ebook Central** (με εγγραφή με πανεπιστημιακό email επιτρέπεται δανεισμός έως 1 έτος).\n"
+            "* **Ηλεκτρονικά Βιβλία (E-books):** Μέσω **ProQuest Ebook Central** (με εγγραφή με πανεπιστημιακό email επιτρέπεται download/δανεισμός έως 1 έτος).\n"
             "* **Βάσεις Δεδομένων ΔΙ.ΠΑ.Ε.:** *Web of Science, Statista (με Research AI), Orbis Europe, Refinitiv Workspace, DETAIL Inspiration, KUSELIT, QUALEX* (`https://www.ihu.gr/ucipslib/databases/`).\n"
-            "* **Ιδρυματικό Αποθετήριο & TurnItIn:** Κατάθεση πτυχιακών/μεταπτυχιακών/διδακτορικών εργασιών και έλεγχος λογοκλοπής (**TurnItIn** & *Draft Coach*).\n\n"
+            "* **Έλεγχος Λογοκλοπής:** **TurnItIn** & *Draft Coach* (Office 365).\n\n"
             "🔗 Επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis/sindos",
             "Ηλεκτρονικές Πηγές & Βάσεις",
             True
@@ -477,17 +488,21 @@ def _query_gemini_raw(prompt_input, search_query, _client):
     return False, ans, cat, search_query, ok_fb
 
 @st.cache_data(ttl=604800, show_spinner=False)
-def cached_standalone_query_v11(norm_key, prompt_input, search_query, _client):
+def cached_standalone_query_v12(norm_key, prompt_input, search_query, _client):
     return _query_gemini_raw(prompt_input, search_query, _client)
 
 def is_contextual_followup(query_text):
     norm = normalize_text(query_text)
-    explicit_targets = ["σινδ", "sind", "σερρ", "serr", "δανεισμ", "καταλογ", "ευδοξ", "αποθετηρ", "turnitin", "τηλεφων", "διευθυνσ", "ωραρ"]
+    explicit_targets = [
+        "σινδ", "sind", "σερρ", "serr", "δανεισμ", "καταλογ", "ευδοξ",
+        "αποθετηρ", "αυτοαποθεσ", "πτυχιακ", "μεταπτυχιακ", "διδακτορ", "διατριβ",
+        "turnitin", "τηλεφων", "διευθυνσ", "ωραρ", "κανονισμ", "ωριων", "νεα"
+    ]
     if any(t in norm for t in explicit_targets):
         return False
     if any(p in norm for p in ["τι αλλ", "περισσοτερ", "αυτο", "εκει", "ποιο ειναι", "τι ωρα"]):
         return True
-    return len(query_text.split()) <= 3
+    return len(query_text.split()) <= 2
 
 def generate_reply(user_query, source_label, client, prev_qa=None):
     safe_query = redact_pii_locally(user_query.strip()[:MAX_QUERY_LENGTH])
@@ -509,9 +524,9 @@ def generate_reply(user_query, source_label, client, prev_qa=None):
         time_sensitive = any(w in normalize_text(safe_query) for w in ["τωρα", "σημερα", "ανοιχτ", "κλειστ", "now", "today", "open"])
         time_bucket = datetime.now(ZoneInfo("Europe/Athens")).strftime("%Y-%m-%d-%H") if time_sensitive else "static"
         norm_key = f"{time_bucket}:{normalize_text(search_query).strip()}"
-        is_ai, answer, category, sanitized_q, answered = cached_standalone_query_v11(norm_key, prompt_input, search_query, client)
+        is_ai, answer, category, sanitized_q, answered = cached_standalone_query_v12(norm_key, prompt_input, search_query, client)
         if not is_ai:
-            cached_standalone_query_v11.clear()
+            cached_standalone_query_v12.clear()
 
     log_anonymous_stat_async(source_label, category, sanitized_q, answered)
     return answer
