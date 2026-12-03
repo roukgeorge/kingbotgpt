@@ -284,15 +284,16 @@ def build_system_prompt(relevant_content):
 """
 
 def extract_sindos_hours_from_kb():
-    """Εντοπίζει τυχόν γραμμή ωραρίου μέσα στην ενότητα Σίνδου του ihu_library_data.txt."""
+    """Εντοπίζει πλήρη γραμμή ωραρίου μέσα στην ενότητα Σίνδου του ihu_library_data.txt."""
     full_text, _ = load_and_chunk_knowledge()
     if "vivliothiki-kentro-pliroforisis/sindos" in full_text:
         part = full_text.split("vivliothiki-kentro-pliroforisis/sindos", 1)[1]
         if "=== ΠΗΓΗ:" in part:
             part = part.split("=== ΠΗΓΗ:", 1)[0]
-        m = re.search(r"(?:Ωράριο|Ώρες λειτουργίας)[^.\n]{5,180}", part, flags=re.IGNORECASE)
-        if m:
-            return m.group(0).strip()
+        for line in part.splitlines():
+            clean_line = line.strip()
+            if re.search(r"(?:Ωράριο|Ώρες λειτουργίας)", clean_line, flags=re.IGNORECASE) and len(clean_line) >= 15:
+                return clean_line[:220]
     return "Δευτέρα – Παρασκευή (αναλυτικά ανά τμήμα στη σελίδα της Βιβλιοθήκης Σίνδου)"
 
 def get_offline_fallback_answer(search_query):
@@ -424,13 +425,12 @@ def cached_standalone_query_v5(norm_key, prompt_input, search_query, _client):
 
 def is_contextual_followup(query_text):
     norm = normalize_text(query_text)
+    explicit_targets = ["σινδ", "sind", "σερρ", "serr", "δανεισμ", "καταλογ", "ευδοξ", "αποθετηρ", "turnitin", "τηλεφων", "διευθυνσ", "ωραρ"]
+    if any(t in norm for t in explicit_targets):
+        return False
     if any(p in norm for p in ["τι αλλ", "περισσοτερ", "αυτο", "εκει", "ποιο ειναι", "τι ωρα"]):
         return True
-    words = query_text.split()
-    if len(words) > 4:
-        return False
-    standalone_topics = ["δανεισμ", "καταλογ", "ευδοξ", "αποθετηρ", "turnitin", "τηλεφων", "διευθυνσ"]
-    return not any(t in norm for t in standalone_topics)
+    return len(query_text.split()) <= 3
 
 def generate_reply(user_query, source_label, client, prev_qa=None):
     safe_query = redact_pii_locally(user_query.strip()[:MAX_QUERY_LENGTH])
