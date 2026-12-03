@@ -6,10 +6,15 @@ import requests
 from bs4 import BeautifulSoup
 
 START_URL = "https://www.ihu.gr/vivliothiki-kentro-pliroforisis"
+PRIORITY_URLS = [
+    "https://www.ihu.gr/vivliothiki-kentro-pliroforisis",
+    "https://www.ihu.gr/vivliothiki-kentro-pliroforisis/sindos",
+    "https://www.ihu.gr/vivliothiki-kentro-pliroforisis/serres",
+]
 OUTPUT_FILE = "ihu_library_data.txt"
-MAX_PAGES = 35
+MAX_PAGES = 45
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (compatible; IHULibraryBot/1.0; +https://www.ihu.gr)"
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 }
 
 def is_valid_library_url(url):
@@ -19,23 +24,31 @@ def is_valid_library_url(url):
     path = parsed.path.rstrip("/")
     if not path.startswith("/vivliothiki-kentro-pliroforisis"):
         return False
-    if any(path.lower().endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".gif", ".pdf", ".zip", ".doc", ".docx")):
+    if any(path.lower().endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".gif", ".webp", ".pdf", ".zip", ".doc", ".docx", ".xls", ".xlsx")):
         return False
     return True
 
 def clean_html_to_text(html_content):
     soup = BeautifulSoup(html_content, "html.parser")
-    for tag in soup(["script", "style", "nav", "header", "footer", "aside", "noscript", "iframe"]):
+    for tag in soup(["script", "style", "noscript", "iframe", "svg"]):
         tag.decompose()
 
-    main = soup.find("main") or soup.find("article") or soup.body
-    if not main:
+    container = soup.find("main") or soup.body
+    if not container:
         return ""
 
+    # Αν στο main λείπουν λέξεις κλειδιά ωραρίου που υπάρχουν στο body, πάρε όλο το body
+    main_text = container.get_text(" ", strip=True)
+    body_text = soup.body.get_text(" ", strip=True) if soup.body else ""
+    if ("ωράριο" in body_text.lower() or "ώρες" in body_text.lower() or "08:" in body_text) and (
+        "ωράριο" not in main_text.lower() and "ώρες" not in main_text.lower()
+    ):
+        container = soup.body
+
     lines = []
-    for raw_line in main.get_text(separator="\n").splitlines():
+    for raw_line in container.get_text(separator="\n").splitlines():
         line = re.sub(r"\s+", " ", raw_line).strip()
-        if len(line) >= 3:
+        if len(line) >= 2:
             lines.append(line)
 
     deduped = []
@@ -47,17 +60,17 @@ def clean_html_to_text(html_content):
 
 def crawl_library_pages():
     visited = set()
-    queue = [START_URL]
+    queue = list(PRIORITY_URLS) + [START_URL]
     sections = []
 
     while queue and len(visited) < MAX_PAGES:
         url = queue.pop(0).split("#")[0].rstrip("/")
-        if url in visited:
+        if not url or url in visited:
             continue
         visited.add(url)
 
         try:
-            resp = requests.get(url, headers=HEADERS, timeout=20)
+            resp = requests.get(url, headers=HEADERS, timeout=25)
             if resp.status_code != 200 or "text/html" not in resp.headers.get("Content-Type", ""):
                 continue
         except Exception as e:
@@ -65,7 +78,7 @@ def crawl_library_pages():
             continue
 
         text = clean_html_to_text(resp.text)
-        if len(text) > 150:
+        if len(text) > 120:
             sections.append(f"=== ΠΗΓΗ: {url} ===\n{text}")
             print(f"[OK] {url} ({len(text)} χαρακτήρες)")
 
@@ -75,12 +88,12 @@ def crawl_library_pages():
             if is_valid_library_url(full_url) and full_url not in visited and full_url not in queue:
                 queue.append(full_url)
 
-        time.sleep(0.6)
+        time.sleep(0.5)
 
     return "\n\n".join(sections)
 
 if __name__ == "__main__":
-    print("Έναρξη μηνιαίου ελέγχου υποσελίδων Βιβλιοθήκης ΔΙ.ΠΑ.Ε...")
+    print("Έναρξη ελέγχου υποσελίδων Βιβλιοθήκης ΔΙ.ΠΑ.Ε...")
     new_content = crawl_library_pages()
 
     if len(new_content) < 2000:
