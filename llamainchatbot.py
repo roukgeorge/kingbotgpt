@@ -180,32 +180,43 @@ def load_and_chunk_knowledge():
 
     return full_text, chunks
 
-def get_relevant_context(query, max_chunks=10):
+def get_relevant_context(query, max_chunks=12):
     full_text, chunks = load_and_chunk_knowledge()
     if len(full_text) <= 45000 or not chunks:
         return full_text
 
     norm_q = normalize_text(query)
-    pinned_header = full_text[:2000]
+    pinned_header = full_text[:1800]
     query_stems = extract_stems(query)
 
     forced_chunks = []
+    target_path = None
     if "σερρ" in norm_q or "serr" in norm_q:
-        forced_chunks = [c[0] for c in chunks if "/serres" in c[2]][:5]
+        target_path = "/serres"
     elif "σινδ" in norm_q or "sind" in norm_q:
-        forced_chunks = [c[0] for c in chunks if "/sindos" in c[2]][:5]
+        target_path = "/sindos"
+
+    if target_path:
+        branch_chunks = [c[0] for c in chunks if target_path in c[2]]
+        hours_chunks = [
+            txt for txt in branch_chunks
+            if any(k in normalize_text(txt) for k in ["ωραριο", "ωρες λειτουργιας", "σπουδαστηρ", "τηλεφων"])
+        ]
+        other_branch_chunks = [txt for txt in branch_chunks if txt not in hours_chunks]
+        forced_chunks = (hours_chunks[:3] + other_branch_chunks[:4])[:6]
 
     scored = []
     for idx, (chunk_text, chunk_stems, _) in enumerate(chunks):
         if chunk_text in forced_chunks:
             continue
+        norm_c = normalize_text(chunk_text)
         score = sum(1 for s in query_stems if any(cs.startswith(s) or s.startswith(cs) for cs in chunk_stems))
-        if any(k in chunk_text for k in ["08:", "08.", "09:", "14:", "15:", "16:", "17:", "2310", "23210", "Ωράριο", "Ώρες", "Τηλ", "ωράριο", "ώρες"]):
-            score += 2
+        if any(k in norm_c for k in ["ωραριο", "ωρες λειτουργιας", "08:", "08.", "09:", "14:", "15:", "16:", "17:", "2310", "23210"]):
+            score += 5
         scored.append((score, idx, chunk_text))
 
     scored.sort(key=lambda x: (-x[0], x[1]))
-    remaining_slots = max(3, max_chunks - len(forced_chunks))
+    remaining_slots = max(4, max_chunks - len(forced_chunks))
     top_chunks = sorted(scored[:remaining_slots], key=lambda x: x[1])
     combined = forced_chunks + [c[2] for c in top_chunks]
     return pinned_header + "\n\n=== ΕΠΙΠΛΕΟΝ ΑΠΟΣΠΑΣΜΑΤΑ ===\n\n" + "\n\n---\n\n".join(combined)
@@ -276,7 +287,7 @@ def build_system_prompt(relevant_content):
 2. Θέματα εκτός Βιβλιοθήκης (π.χ. Γραμματείες, βαθμολογίες, σίτιση, εγγραφές): Εξήγησε ευγενικά ότι δεν έχεις πρόσβαση σε στοιχεία Γραμματειών/Φοιτητικής Μέριμνας και παρέπεμψε στην κεντρική ιστοσελίδα του Ιδρύματος (https://www.ihu.gr).
 3. Γλώσσα & Ορθογραφία: Αν η ερώτηση είναι στα Ελληνικά, σε Greeklish ή έχει ορθογραφικά λάθη, κατανόησέ την κανονικά και απάντησε σε σωστά Ελληνικά. Αν η ερώτηση είναι εξ ολοκλήρου στα Αγγλικά, απάντησε στα Αγγλικά.
 4. Βασίσου ΑΠΟΚΛΕΙΣΤΙΚΑ στα παρακάτω επίσημα κείμενα των Βιβλιοθηκών του ΔΙΠΑΕ. Αν η ερώτηση αναφέρεται στο "τώρα" ή "σήμερα", χρησιμοποίησε την τρέχουσα ημέρα/ώρα Ελλάδας που σου δόθηκε παραπάνω. Τα Σαββατοκύριακα και τις επίσημες αργίες οι βιβλιοθήκες είναι κλειστές (εκτός αν αναφέρεται διαφορετικά στα κείμενα).
-5. Όταν ρωτούν για τη Σίνδο ή τις Σέρρες, συμπεριέλαβε ΠΑΝΤΑ ξεκάθαρα το ωράριο λειτουργίας, τα τηλέφωνα επικοινωνίας και τις κύριες υπηρεσίες όπως αναφέρονται στα κείμενα.
+5. Όταν ρωτούν για τη Σίνδο ή τις Σέρρες, συμπεριέλαβε ΠΑΝΤΑ ξεκάθαρα το ωράριο λειτουργίας (συμπεριλαμβανομένων των συγκεκριμένων ημερών/ωρών ή περιόδων που αναφέρονται στα κείμενα), τα τηλέφωνα επικοινωνίας και τις κύριες υπηρεσίες.
 6. Ύφος & Δομή: Απάντησε άμεσα, περιεκτικά και ευανάγνωστα με κουκκίδες (bullet points), χωρίς περιττούς προλόγους. Αν ζητηθεί αναζήτηση συγκεκριμένου τίτλου βιβλίου ή συγγράμματος, παρέπεμψε στον Ηλεκτρονικό Κατάλογο (OPAC) ή στην υπηρεσία Εύδοξος.
 7. Ανέφερε στο τέλος τη σχετική επίσημη σελίδα (URL) εφόσον υπάρχει στα κείμενα, αλλιώς το https://www.ihu.gr/vivliothiki-kentro-pliroforisis.
 8. Μόνο αν μια πληροφορία λείπει πραγματικά από τα παρακάτω κείμενα, δήλωσέ το ξεκάθαρα σε 1-2 προτάσεις και παρέπεμψε στην κεντρική σελίδα της Βιβλιοθήκης ΔΙΠΑΕ (https://www.ihu.gr/vivliothiki-kentro-pliroforisis).
@@ -302,7 +313,7 @@ def extract_sindos_hours_from_kb():
         for line in part.splitlines():
             clean_line = line.strip()
             if re.search(r"(?:Ωράριο|Ώρες λειτουργίας)", clean_line, flags=re.IGNORECASE) and len(clean_line) >= 15:
-                return clean_line[:220]
+                return clean_line[:260]
     return "Δευτέρα – Παρασκευή (αναλυτικά ανά τμήμα στη σελίδα της Βιβλιοθήκης Σίνδου)"
 
 def get_offline_fallback_answer(search_query):
@@ -429,7 +440,7 @@ def _query_gemini_raw(prompt_input, search_query, _client):
     return False, ans, cat, search_query, ok_fb
 
 @st.cache_data(ttl=604800, show_spinner=False)
-def cached_standalone_query_v6(norm_key, prompt_input, search_query, _client):
+def cached_standalone_query_v7(norm_key, prompt_input, search_query, _client):
     return _query_gemini_raw(prompt_input, search_query, _client)
 
 def is_contextual_followup(query_text):
@@ -461,9 +472,9 @@ def generate_reply(user_query, source_label, client, prev_qa=None):
         time_sensitive = any(w in normalize_text(safe_query) for w in ["τωρα", "σημερα", "ανοιχτ", "κλειστ", "now", "today", "open"])
         time_bucket = datetime.now(ZoneInfo("Europe/Athens")).strftime("%Y-%m-%d-%H") if time_sensitive else "static"
         norm_key = f"{time_bucket}:{normalize_text(search_query).strip()}"
-        is_ai, answer, category, sanitized_q, answered = cached_standalone_query_v6(norm_key, prompt_input, search_query, client)
+        is_ai, answer, category, sanitized_q, answered = cached_standalone_query_v7(norm_key, prompt_input, search_query, client)
         if not is_ai:
-            cached_standalone_query_v6.clear()
+            cached_standalone_query_v7.clear()
 
     log_anonymous_stat_async(source_label, category, sanitized_q, answered)
     return answer
