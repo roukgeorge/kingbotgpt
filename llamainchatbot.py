@@ -304,7 +304,7 @@ def build_system_prompt(relevant_content):
 """
 
 def extract_sindos_hours_from_kb():
-    """Εντοπίζει την ουσιαστική περιγραφή ωραρίου μέσα στην ενότητα Σίνδου του ihu_library_data.txt."""
+    """Εντοπίζει την ουσιατική περιγραφή ωραρίου μέσα στην ενότητα Σίνδου του ihu_library_data.txt."""
     full_text, _ = load_and_chunk_knowledge()
     if "vivliothiki-kentro-pliroforisis/sindos" in full_text:
         part = full_text.split("vivliothiki-kentro-pliroforisis/sindos", 1)[1]
@@ -356,16 +356,22 @@ def get_offline_fallback_answer(search_query):
             True
         )
 
+    if any(k in norm for k in ["περιοδικ", "βασε", "turnitin", "heal", "αποθετηρ", "καταλογ", "opac", "ηλεκτρονικ"]):
+        return (
+            "### 💻 Ηλεκτρονικές Πηγές & Υπηρεσίες Βιβλιοθήκης ΔΙ.ΠΑ.Ε.\n\n"
+            "* **Ηλεκτρονικός Κατάλογος (OPAC):** Αναζήτηση έντυπου και ψηφιακού υλικού των βιβλιοθηκών του Ιδρύματος.\n"
+            "* **Ηλεκτρονικά Περιοδικά & Βάσεις Δεδομένων:** Πρόσβαση σε επιστημονικές πηγές, βάσεις και ηλεκτρονικά περιοδικά/βιβλία.\n"
+            "* **Ιδρυματικό Αποθετήριο & TurnItIn:** Υποστήριξη ακαδημαϊκής συγγραφής, ερευνητικού έργου και ελέγχου λογοκλοπής.\n\n"
+            "🔗 Επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis",
+            "Ηλεκτρονικές Πηγές & Βάσεις",
+            True
+        )
+
     if "δανεισμ" in norm or "faq" in norm or "συχν" in norm or "κανονισμ" in norm:
         return (
             "### 📚 Δανεισμός & Κανονισμοί Βιβλιοθηκών ΔΙ.ΠΑ.Ε.\n\n"
-            "* **Δικαίωμα δανεισμού:** Όλα τα εγγεγραμμένα μέλη (προπτυχιακοί, μεταπτυχιακοί, υπ. διδάκτορες, μέλη ΔΕΠ/προσωπικό) με αυστηρά προσωπική **Κάρτα Μέλους**.\n"
-            "* **Διάρκεια & Αριθμός τεκμηρίων:**\n"
-            "  * **Προπτυχιακοί / Μεταπτυχιακοί φοιτητές:** Έως **5 τεκμήρια** για **15 ημέρες** (συγγράμματα Ευδόξου: 30 ημέρες).\n"
-            "  * **Υπ. Διδάκτορες / Συμβασιούχοι:** Έως **10 τεκμήρια** για **30 ημέρες**.\n"
-            "  * **Μέλη ΔΕΠ / ΕΔΙΠ / ΕΤΕΠ:** Έως **15 τεκμήρια** για **30 ημέρες**.\n"
-            "* **Επιστροφή & Ανανέωση:** Απαγορεύονται σημειώσεις/υπογραμμίσεις. Σε καθυστέρηση επιστροφής δεν επιτρέπεται ανανέωση.\n"
-            "* **Διαδανεισμός (ILL):** Παραγγελία βιβλίων (*Ίρις*) και επιστημονικών άρθρων (*ΕΚΤ*) από άλλες ακαδημαϊκές βιβλιοθήκες.\n\n"
+            "* **Δικαίωμα δανεισμού:** Εγγεγραμμένα μέλη της ακαδημαϊκής κοινότητας με Κάρτα Μέλους.\n"
+            "* **Διαδανεισμός & Εύδοξος:** Υποστήριξη μέσω των σχετικών υπηρεσιών και του Εσωτερικού Κανονισμού Λειτουργίας.\n\n"
             "🔗 Επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis",
             "Δανεισμός & Κανόνες",
             True
@@ -375,10 +381,9 @@ def get_offline_fallback_answer(search_query):
         return (
             "### 💡 Πώς μπορώ να σας βοηθήσω;\n\n"
             "Μπορείτε να με ρωτήσετε για οποιοδήποτε θέμα αφορά τις **Βιβλιοθήκες του ΔΙ.ΠΑ.Ε.**:\n\n"
-            "* **🕒 Ωράρια & Επικοινωνία:** Ώρες λειτουργίας, διευθύνσεις και τηλέφωνα προσωπικού (Σίνδος, Σέρρες, Θέρμη, Κιλκίς, Κατερίνη).\n"
-            "* **📖 Δανεισμός & Εύδοξος:** Δικαιώματα δανεισμού, όρια βιβλίων, ανανεώσεις, διαδανεισμός (*Ίρις* / ΕΚΤ) και συγγράμματα Ευδόξου.\n"
-            "* **💻 Ηλεκτρονικές Πηγές:** Online Κατάλογος (OPAC), Ιδρυματικό Αποθετήριο, ηλεκτρονικά περιοδικά/βιβλία (HEAL-Link) και έλεγχος λογοκλοπής (**TurnItIn**).\n"
-            "* **🎓 Πληροφοριακός Γραμματισμός:** Εκπαιδευτικά σεμινάρια και χρήση νησίδων Η/Υ.\n\n"
+            "* **🕒 Ωράρια & Επικοινωνία:** Ώρες λειτουργίας, διευθύνσεις και τηλέφωνα επικοινωνίας (Σίνδος, Σέρρες, κ.λπ.).\n"
+            "* **📖 Δανεισμός & Εύδοξος:** Δικαιώματα δανεισμού, διαδανεισμός και συγγράμματα Ευδόξου.\n"
+            "* **💻 Ηλεκτρονικές Πηγές:** Online Κατάλογος (OPAC), Ιδρυματικό Αποθετήριο, ηλεκτρονικές πηγές και TurnItIn.\n\n"
             "🔗 Επίσημη πύλη: https://www.ihu.gr/vivliothiki-kentro-pliroforisis",
             "Ηλεκτρονικές Πηγές & Βάσεις",
             True
@@ -434,7 +439,7 @@ def _query_gemini_raw(prompt_input, search_query, _client):
             except Exception as e:
                 err_str = str(e)
                 if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
-                    time.sleep(1.2)
+                    time.sleep(1.5)
                     break
                 if "503" in err_str or "UNAVAILABLE" in err_str:
                     time.sleep(0.8)
@@ -445,7 +450,7 @@ def _query_gemini_raw(prompt_input, search_query, _client):
     return False, ans, cat, search_query, ok_fb
 
 @st.cache_data(ttl=604800, show_spinner=False)
-def cached_standalone_query_v8(norm_key, prompt_input, search_query, _client):
+def cached_standalone_query_v9(norm_key, prompt_input, search_query, _client):
     return _query_gemini_raw(prompt_input, search_query, _client)
 
 def is_contextual_followup(query_text):
@@ -477,9 +482,9 @@ def generate_reply(user_query, source_label, client, prev_qa=None):
         time_sensitive = any(w in normalize_text(safe_query) for w in ["τωρα", "σημερα", "ανοιχτ", "κλειστ", "now", "today", "open"])
         time_bucket = datetime.now(ZoneInfo("Europe/Athens")).strftime("%Y-%m-%d-%H") if time_sensitive else "static"
         norm_key = f"{time_bucket}:{normalize_text(search_query).strip()}"
-        is_ai, answer, category, sanitized_q, answered = cached_standalone_query_v8(norm_key, prompt_input, search_query, client)
+        is_ai, answer, category, sanitized_q, answered = cached_standalone_query_v9(norm_key, prompt_input, search_query, client)
         if not is_ai:
-            cached_standalone_query_v8.clear()
+            cached_standalone_query_v9.clear()
 
     log_anonymous_stat_async(source_label, category, sanitized_q, answered)
     return answer
