@@ -304,16 +304,21 @@ def build_system_prompt(relevant_content):
 """
 
 def extract_sindos_hours_from_kb():
-    """Εντοπίζει πλήρη γραμμή ωραρίου μέσα στην ενότητα Σίνδου του ihu_library_data.txt."""
+    """Εντοπίζει την ουσιαστική περιγραφή ωραρίου μέσα στην ενότητα Σίνδου του ihu_library_data.txt."""
     full_text, _ = load_and_chunk_knowledge()
     if "vivliothiki-kentro-pliroforisis/sindos" in full_text:
         part = full_text.split("vivliothiki-kentro-pliroforisis/sindos", 1)[1]
         if "=== ΠΗΓΗ:" in part:
             part = part.split("=== ΠΗΓΗ:", 1)[0]
-        for line in part.splitlines():
-            clean_line = line.strip()
-            if re.search(r"(?:Ωράριο|Ώρες λειτουργίας)", clean_line, flags=re.IGNORECASE) and len(clean_line) >= 15:
-                return clean_line[:260]
+        lines = [ln.strip() for ln in part.splitlines() if ln.strip()]
+        for i, clean_line in enumerate(lines):
+            if re.search(r"(?:Ωράριο|Ώρες λειτουργίας)", clean_line, flags=re.IGNORECASE):
+                if len(clean_line) >= 35 and not re.fullmatch(r"(?:Ωράριο|Ώρες λειτουργίας)[:.]?", clean_line, flags=re.IGNORECASE):
+                    return clean_line[:320]
+                if i + 1 < len(lines):
+                    next_line = lines[i + 1]
+                    if len(next_line) >= 12:
+                        return next_line[:320]
     return "Δευτέρα – Παρασκευή (αναλυτικά ανά τμήμα στη σελίδα της Βιβλιοθήκης Σίνδου)"
 
 def get_offline_fallback_answer(search_query):
@@ -440,7 +445,7 @@ def _query_gemini_raw(prompt_input, search_query, _client):
     return False, ans, cat, search_query, ok_fb
 
 @st.cache_data(ttl=604800, show_spinner=False)
-def cached_standalone_query_v7(norm_key, prompt_input, search_query, _client):
+def cached_standalone_query_v8(norm_key, prompt_input, search_query, _client):
     return _query_gemini_raw(prompt_input, search_query, _client)
 
 def is_contextual_followup(query_text):
@@ -472,9 +477,9 @@ def generate_reply(user_query, source_label, client, prev_qa=None):
         time_sensitive = any(w in normalize_text(safe_query) for w in ["τωρα", "σημερα", "ανοιχτ", "κλειστ", "now", "today", "open"])
         time_bucket = datetime.now(ZoneInfo("Europe/Athens")).strftime("%Y-%m-%d-%H") if time_sensitive else "static"
         norm_key = f"{time_bucket}:{normalize_text(search_query).strip()}"
-        is_ai, answer, category, sanitized_q, answered = cached_standalone_query_v7(norm_key, prompt_input, search_query, client)
+        is_ai, answer, category, sanitized_q, answered = cached_standalone_query_v8(norm_key, prompt_input, search_query, client)
         if not is_ai:
-            cached_standalone_query_v7.clear()
+            cached_standalone_query_v8.clear()
 
     log_anonymous_stat_async(source_label, category, sanitized_q, answered)
     return answer
