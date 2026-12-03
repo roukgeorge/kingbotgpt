@@ -1,0 +1,39 @@
+name: Μηνιαία Ενημέρωση Βάσης Γνώσης ΔΙΠΑΕ
+
+on:
+  schedule:
+    - cron: '0 6 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-kb:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Λήψη κώδικα αποθετηρίου
+        uses: actions/checkout@v4
+
+      - name: Ρύθμιση Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Εγκατάσταση εξαρτήσεων
+        run: pip install requests beautifulsoup4
+
+      - name: Έλεγχος και ενημέρωση ihu_library_data.txt
+        run: python update_kb.py
+
+      - name: Αυτόματο Commit & Push αν υπάρχουν αλλαγές
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          if [[ -n $(git status --porcelain ihu_library_data.txt) ]]; then
+            git add ihu_library_data.txt
+            git commit -m "Αυτόματη μηνιαία ενημέρωση βάσης γνώσης ΔΙΠΑΕ"
+            git push
+          else
+            echo "Καμία αλλαγή προς αποθήκευση."
+          fi
