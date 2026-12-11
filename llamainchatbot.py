@@ -160,7 +160,7 @@ DAYS_GR = ["Δευτέρα", "Τρίτη", "Τετάρτη", "Πέμπτη", "Π
 def get_gemini_client(api_key):
     return genai.Client(
         api_key=api_key,
-        http_options=types.HttpOptions(timeout=18000)
+        http_options=types.HttpOptions(timeout=20000)
     )
 
 
@@ -265,7 +265,6 @@ def search_top_chunks(query, max_chunks=8):
 
 
 def get_relevant_context(query, max_chunks=8):
-    """Δίνει στο μοντέλο το STATIC_FACT_SHEET και τα πιο σχετικά αποσπάσματα από το ihu_library_data.txt."""
     full_text, chunks = load_and_chunk_knowledge()
     if not full_text or not chunks:
         return STATIC_FACT_SHEET
@@ -287,7 +286,14 @@ def get_relevant_context(query, max_chunks=8):
 
 @st.cache_resource(ttl=86400, show_spinner=False)
 def get_available_models(_client):
-    """Επιλέγει δυναμικά τα διαθέσιμα Gemini μοντέλα που υποστηρίζουν παραγωγή κειμένου."""
+    """Επιστρέφει τα διαθέσιμα Gemini μοντέλα με ασφαλή εφεδρική λίστα αν αποτύχει η list()."""
+    fallback_candidates = [
+        "gemini-2.5-flash",
+        "gemini-2.0-flash",
+        "gemini-2.0-flash-lite",
+        "gemini-flash-latest",
+        "gemini-1.5-flash"
+    ]
     discovered = []
     try:
         for m in _client.models.list():
@@ -295,6 +301,7 @@ def get_available_models(_client):
             low = name.lower()
             if (
                 "gemini" in low
+                and "flash" in low
                 and "image" not in low
                 and "audio" not in low
                 and "tts" not in low
@@ -304,9 +311,15 @@ def get_available_models(_client):
                 discovered.append(name)
     except Exception:
         pass
-    flash_first = [n for n in discovered if "flash" in n.lower()]
-    others = [n for n in discovered if "flash" not in n.lower()]
-    return flash_first + others
+
+    ordered = []
+    for cand in fallback_candidates:
+        if not discovered or cand in discovered:
+            ordered.append(cand)
+    for d in discovered:
+        if d not in ordered:
+            ordered.append(d)
+    return ordered if ordered else fallback_candidates
 
 
 def find_logo():
@@ -346,7 +359,16 @@ def parse_json_safely(raw_text):
     cleaned = raw_text.strip()
     cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
     cleaned = re.sub(r"\s*```$", "", cleaned)
-    return json.loads(cleaned)
+    try:
+        return json.loads(cleaned)
+    except Exception:
+        # Αν το μοντέλο γύρισε απλό κείμενο αντί JSON, το χρησιμοποιούμε αυτούσιο ως απάντηση
+        return {
+            "answer": cleaned,
+            "category": "Ηλεκτρονικές Πηγές & Βάσεις",
+            "sanitized_question": "",
+            "answered": True
+        }
 
 
 def build_system_prompt(relevant_content):
@@ -376,38 +398,22 @@ def build_system_prompt(relevant_content):
 """
 
 
-def get_offline_fallback_answer(search_query):
-    """Καθαρή εφεδρική αναζήτηση αποσπασμάτων μόνο όταν το μοντέλο δεν είναι διαθέσιμο."""
-    matched_chunks = search_top_chunks(search_query, max_chunks=2)
-    if matched_chunks:
-        parts = []
-        for _, _, chunk_text in matched_chunks:
-            sentences = re.split(r"(?<=[.;!])\s+", chunk_text.strip())
-            selected = ""
-            for s in sentences:
-                if len(selected) + len(s) <= 850:
-                    selected = f"{selected} {s}".strip()
-                else:
-                    break
-            parts.append(selected if selected else chunk_text.strip())
-        return "\n\n".join(parts), "Ηλεκτρονικές Πηγές & Βάσεις", True
-
-    return (
-        "Η υπηρεσία τεχνητής νοημοσύνης δεν είναι διαθέσιμη αυτή τη στιγμή."
-    ), "Εκτός Θέματος / Άλλο", False
-
-
 def _query_gemini_raw(prompt_input, search_query, _client):
     relevant_content = get_relevant_context(search_query)
 
     if not allow_global_api_call():
-        ans, cat, ok_fb = get_offline_fallback_answer(search_query)
-        return False, ans, cat, search_query, ok_fb
+        return (
+            False,
+            "Η υπηρεσία τεχνητής νοημοσύνης δέχεται προσωρινά πολλά αιτήματα. Παρακαλώ δοκιμάστε ξανά σε λίγα δευτερόλεπτα.",
+            "Εκτός Θέματος / Άλλο",
+            search_query,
+            False
+        )
 
     models_to_try = get_available_models(_client)
     full_instructions = build_system_prompt(relevant_content)
 
-    for model_name in models_to_try[:2]:
+    for model_name in models_to_try:
         try:
             response = _client.models.generate_content(
                 model=model_name,
@@ -415,26 +421,36 @@ def _query_gemini_raw(prompt_input, search_query, _client):
                 config=types.GenerateContentConfig(
                     system_instruction=full_instructions,
                     temperature=0.0,
-                    response_mime_type="application/json",
                 )
             )
             if response and response.text:
                 data = parse_json_safely(response.text)
-                return (
-                    True,
-                    data.get("answer", ""),
-                    data.get("category", "Εκτός Θέματος / Άλλο"),
-                    data.get("sanitized_question", search_query),
-                    bool(data.get("answered", True))
-                )
+                ans = data.get("answer", "").strip()
+                if ans:
+                    return (
+                        True,
+                        ans,
+                        data.get("category", "Εκτός Θέματος / Άλλο"),
+                        data.get("sanitized_question") or search_query,
+                        bool(data.get("answered", True))
+                    )
         except Exception as e:
             err_str = str(e)
-            if "404" in err_str or "429" in err_str or "RESOURCE_EXHAUSTED" in err_str or "503" in err_str:
+            # Αν το μοντέλο δεν βρέθηκε (404), δοκιμάζουμε το επόμενο όνομα χωρίς κόστος
+            if "404" in err_str or "NOT_FOUND" in err_str:
+                continue
+            # Αν χτύπησε quota (429) ή προσωρινό φόρτο (503), δοκιμάζουμε 1 ακόμα εφεδρικό
+            if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str or "503" in err_str:
                 continue
             break
 
-    ans, cat, ok_fb = get_offline_fallback_answer(search_query)
-    return False, ans, cat, search_query, ok_fb
+    return (
+        False,
+        "Το μοντέλο τεχνητής νοημοσύνης δεν είναι διαθέσιμο αυτή τη στιγμή. Παρακαλώ δοκιμάστε ξανά σε λίγο.",
+        "Εκτός Θέματος / Άλλο",
+        search_query,
+        False
+    )
 
 
 def is_contextual_followup(query_text):
