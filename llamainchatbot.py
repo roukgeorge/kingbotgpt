@@ -81,7 +81,7 @@ STATIC_FACT_SHEET = """
 - Ηλεκτρονικά Βιβλία (E-books): Μέσω πλατφόρμας ProQuest Ebook Central (https://ebookcentral.proquest.com/lib/ihugr-ebooks/home.action). Με εγγραφή με πανεπιστημιακό email επιτρέπεται download/δανεισμός έως 1 έτος (με Adobe Digital Editions).
 - Βάσεις Δεδομένων ΔΙ.ΠΑ.Ε. (https://www.ihu.gr/ucipslib/databases/): Web of Science, Statista (με Research AI), Orbis Europe, Refinitiv Workspace with Datastream, DETAIL Inspiration, KUSELIT, QUALEX.
 - Έλεγχος Λογοκλοπής: TurnItIn & TurnItIn Draft Coach (Office 365).
-- Ιδρυματικό Αποθετήριο & Αυτοαπόθεση: Κατάθεση σε ηλεκτρονική μοφή τεκμηρίων της ακαδημαϊκής κοινότητας ΔΙ.ΠΑ.Ε. (πτυχιακές/μεταπτυχιακές εργασίες, διδακτορικές διατριβές, άρθρα κ.λπ.) με σχετικούς οδηγούς αυτοαπόθεσης στο Ιδρυματικό Αποθετήριο.
+- Ιδρυματικό Αποθετήριο & Αυτοαπόθεση: Κατάθεση σε ηλεκτρονική μορφή τεκμηρίων της ακαδημαϊκής κοινότητας ΔΙ.ΠΑ.Ε. (πτυχιακές/μεταπτυχιακές εργασίες, διδακτορικές διατριβές, άρθρα κ.λπ.) με σχετικούς οδηγούς αυτοαπόθεσης στο Ιδρυματικό Αποθετήριο.
 """
 
 try:
@@ -153,7 +153,8 @@ STOPWORDS = {
     "των", "του", "της", "τον", "την", "ενα", "μια", "ενας", "ειναι", "εχει",
     "εχουν", "πως", "ποιο", "ποια", "ποιος", "ποιες", "τι", "ωρα", "ωρες",
     "μπορω", "θελω", "σχετικα", "με", "σε", "ως", "οτι", "αν", "θα", "να", "τα", "οι", "το",
-    "βιβλιοθηκη", "βιβλιοθηκης", "βιβλιοθηκες", "διπαε", "the", "and", "for", "library", "ihu"
+    "βιβλιοθηκη", "βιβλιοθηκης", "βιβλιοθηκες", "διπαε", "the", "and", "for", "library", "ihu",
+    "ειμαι", "ποσες", "φορες", "χρησιμοποιησω", "ποσο", "ποτε"
 }
 
 GREEKLISH_MAP = str.maketrans({
@@ -181,7 +182,6 @@ def get_global_rate_limiter():
 
 @st.cache_resource(show_spinner=False)
 def get_shared_answer_cache():
-    """Κοινή μνήμη επιτυχημένων απαντήσεων που ΔΕΝ διαγράφεται σε προσωρινά σφάλματα."""
     return {}
 
 
@@ -257,8 +257,23 @@ def load_and_chunk_knowledge():
     return full_text, chunks
 
 
+def search_top_chunks(query, max_chunks=8):
+    full_text, chunks = load_and_chunk_knowledge()
+    if not full_text or not chunks:
+        return []
+    query_stems = extract_stems(query)
+    if not query_stems:
+        return []
+    scored = []
+    for idx, (chunk_text, chunk_stems, source_url) in enumerate(chunks):
+        score = sum(1 for s in query_stems if any(cs.startswith(s) or s.startswith(cs) for cs in chunk_stems))
+        if score > 0:
+            scored.append((score, idx, chunk_text, source_url))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    return scored[:max_chunks]
+
+
 def get_relevant_context(query, max_chunks=8):
-    """Συνδυάζει ΠΑΝΤΑ το STATIC_FACT_SHEET με τα πιο σχετικά αποσπάσματα από το ihu_library_data.txt."""
     full_text, chunks = load_and_chunk_knowledge()
     if not full_text or not chunks:
         return STATIC_FACT_SHEET
@@ -266,25 +281,36 @@ def get_relevant_context(query, max_chunks=8):
     if len(full_text) <= 45000:
         return f"{STATIC_FACT_SHEET}\n\n=== ΠΛΗΡΕΣ ΑΡΧΕΙΟ ΙΣΤΟΣΕΛΙΔΑΣ ===\n\n{full_text}"
 
-    query_stems = extract_stems(query)
-    scored = []
-    for idx, (chunk_text, chunk_stems, _) in enumerate(chunks):
-        score = sum(1 for s in query_stems if any(cs.startswith(s) or s.startswith(cs) for cs in chunk_stems))
-        scored.append((score, idx, chunk_text))
+    top = search_top_chunks(query, max_chunks=max_chunks)
+    if not top:
+        return STATIC_FACT_SHEET
 
-    scored.sort(key=lambda x: (-x[0], x[1]))
-    top_chunks = sorted(scored[:max_chunks], key=lambda x: x[1])
-
+    top_sorted = sorted(top, key=lambda x: x[1])
     return (
         f"{STATIC_FACT_SHEET}\n\n"
         "=== ΕΠΙΠΛΕΟΝ ΑΠΟΣΠΑΣΜΑΤΑ ΑΠΟ ΤΗΝ ΙΣΤΟΣΕΛΙΔΑ ===\n\n"
-        + "\n\n---\n\n".join(c[2] for c in top_chunks)
+        + "\n\n---\n\n".join(c[2] for c in top_sorted)
     )
 
 
 @st.cache_resource(ttl=86400, show_spinner=False)
 def get_available_models(_client):
-    return ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite"]
+    preferred = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+    try:
+        available = []
+        for m in _client.models.list():
+            name = m.name.replace("models/", "")
+            if "flash" in name and "image" not in name and "audio" not in name and "tts" not in name and "thinking" not in name:
+                available.append(name)
+        ordered = [m for m in preferred if m in available]
+        for m in available:
+            if m not in ordered:
+                ordered.append(m)
+        if ordered:
+            return ordered
+    except Exception:
+        pass
+    return preferred
 
 
 def find_logo():
@@ -355,33 +381,10 @@ def build_system_prompt(relevant_content):
 """
 
 
-def get_offline_fallback_answer(search_query):
-    """Εφεδρικές απαντήσεις βασισμένες στο STATIC_FACT_SHEET όταν το Gemini API έχει φόρτο."""
+def get_offline_fallback_answer(search_query, last_error=""):
+    """Όταν το Gemini API έχει όριο, αναζητά απευθείας μέσα στο ihu_library_data.txt."""
     norm = normalize_text(search_query)
-
-    if any(k in norm for k in ["χριστουγεν", "πασχ", "αργι", "διακοπ", "καλοκαιρ", "κλειστ", "ωραρ"]):
-        return (
-            "### 🕒 Ωράριο Λειτουργίας & Επίσημες Αργίες Βιβλιοθηκών ΔΙ.ΠΑ.Ε.\n\n"
-            "* **Τμήμα Βιβλιοθήκης Σίνδου (01/11/2026 – 25/06/2027):**\n"
-            "  * **Δευτέρα, Τετάρτη, Παρασκευή:** `08:00 – 18:00`\n"
-            "  * **Τρίτη, Πέμπτη:** `08:00 – 16:00`\n"
-            "* **Τμήμα Βιβλιοθήκης Σερρών:**\n"
-            "  * **Δευτέρα – Πέμπτη:** `08:30 – 17:00` | **Παρασκευή:** `08:30 – 15:00`\n"
-            "* **Αργίες & Εορταστικό Ωράριο (Χριστούγεννα / Πάσχα):** Τα Σαββατοκύριακα και τις επίσημες αργίες οι βιβλιοθήκες είναι κλειστές. Οι ακριβείς ημερομηνίες εορταστικού ωραρίου δεν περιλαμβάνονται στα πάγια κείμενα και ανακοινώνονται στην ενότητα *«Τα Νέα της Βιβλιοθήκης»*.\n\n"
-            "🔗 Επίσημη σελίδα & Ανακοινώσεις: https://www.ihu.gr/vivliothiki-kentro-pliroforisis",
-            "Ωράριο Λειτουργίας",
-            True
-        )
-
-    if any(k in norm for k in ["αυτοαποθεσ", "πτυχιακ", "μεταπτυχιακ", "διδακτορ", "διατριβ", "αποθετηρ"]):
-        return (
-            "### 📂 Ιδρυματικό Αποθετήριο & Αυτοαπόθεση Εργασιών (ΔΙ.ΠΑ.Ε.)\n\n"
-            "* **Κατάθεση εργασιών:** Τα τεκμήρια (πτυχιακές/μεταπτυχιακές εργασίες, διδακτορικές διατριβές, άρθρα κ.λπ.) κατατίθενται σε ηλεκτρονική μορφή από μέλη της ακαδημαϊκής κοινότητας του ΔΙ.ΠΑ.Ε. σύμφωνα με την Πολιτική περιεχομένου και διαχείρισης του Ιδρυματικού Αποθετηρίου.\n"
-            "* **Οδηγοί αυτοαπόθεσης:** Στην ενότητα του Ιδρυματικού Αποθετηρίου της Βιβλιοθήκης διατίθενται αναλυτικοί οδηγοί αυτοαπόθεσης (για πτυχιακές/μεταπτυχιακές εργασίες, διδακτορικές διατριβές, άρθρα και εισηγήσεις συνεδρίων).\n\n"
-            "🔗 Επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis/sindos",
-            "Ηλεκτρονικές Πηγές & Βάσεις",
-            True
-        )
+    err_note = f"\n\n*(Αναζήτηση απευθείας στο αρχείο γνώσης — {last_error})*" if last_error else ""
 
     if "σινδ" in norm or "sind" in norm:
         return (
@@ -416,51 +419,28 @@ def get_offline_fallback_answer(search_query):
             True
         )
 
-    if any(k in norm for k in ["δανεισμ", "faq", "συχν", "κανονισμ", "ανανεωσ", "ποιν", "καθυστερ", "ταυτοτητ"]):
+    matched_chunks = search_top_chunks(search_query, max_chunks=2)
+    if matched_chunks:
+        snippets = []
+        source_url = matched_chunks[0][3]
+        for _, _, chunk_text, _ in matched_chunks:
+            clean_piece = re.sub(r"^\[https?://[^\]]+\]\s*", "", chunk_text).strip()
+            if len(clean_piece) > 650:
+                clean_piece = clean_piece[:650].rsplit(" ", 1)[0] + "..."
+            snippets.append(clean_piece)
+        combined = "\n\n---\n\n".join(snippets)
         return (
-            "### 📚 Δανεισμός, Ανανεώσεις & Κανονισμοί Βιβλιοθηκών ΔΙ.ΠΑ.Ε.\n\n"
-            "* **Εγγραφή (Κάρτα Μέλους):** Γίνεται με ενεργοποίηση της Ακαδημαϊκής Ταυτότητας (πάσο) στη Βιβλιοθήκη.\n"
-            "* **Όρια Δανεισμού:**\n"
-            "  * **Φοιτητές:** Έως **5 βιβλία/συγγράμματα**.\n"
-            "  * **Διδακτικό & Διοικητικό Προσωπικό:** Έως **6 τεκμήρια**.\n"
-            "  * *(Υλικό με ένδειξη «ΠΛ» στη ράχη δε δανείζεται — μόνο επιτόπια μελέτη)*.\n"
-            "* **Ανανέωση:** Έως **2 ανανεώσεις** (ηλεκτρονικά μέσω OPAC με τον 12ψήφιο αριθμό Barcode της ακαδημαϊκής ταυτότητας, τηλεφωνικά, με email ή αυτοπροσώπως) αυστηρά **πριν** τη λήξη.\n"
-            "* **Ποινές Καθυστέρησης:** 1–15 ημ. → 1 μήνας στέρηση δανεισμού | 16–30 ημ. → 2 μήνες | 31–45 ημ. → 3 μήνες | 46–50 ημ. → 6 μήνες.\n"
-            "* **Διαδανεισμός:** Έως **2 βιβλία** για **10 ημέρες** (χωρίς ανανέωση), παραλαβή σε 2–7 ημέρες.\n\n"
-            "🔗 Επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis/sindos",
-            "Δανεισμός & Κανόνες",
-            True
-        )
-
-    if any(k in norm for k in ["περιοδικ", "βασε", "turnitin", "heal", "καταλογ", "opac", "ηλεκτρονικ", "ebook", "vpn", "διοικητικ", "προσωπικ"]):
-        return (
-            "### 💻 Ηλεκτρονικές Πηγές, Βάσεις Δεδομένων & TurnItIn\n\n"
-            "* **Απομακρυσμένη Πρόσβαση:** Μέσω **Open VPN** του Κέντρου Διαχείρισης Δικτύου ΔΙ.ΠΑ.Ε.\n"
-            "* **Ηλεκτρονικά Περιοδικά:** Μέσω της πύλης **HEAL-Link** (`https://www.heal-link.gr/`).\n"
-            "* **Ηλεκτρονικά Βιβλία (E-books):** Μέσω **ProQuest Ebook Central** (με εγγραφή με πανεπιστημιακό email επιτρέπεται download/δανεισμός έως 1 έτος).\n"
-            "* **Βάσεις Δεδομένων ΔΙ.ΠΑ.Ε.:** *Web of Science, Statista (με Research AI), Orbis Europe, Refinitiv Workspace, DETAIL Inspiration, KUSELIT, QUALEX* (`https://www.ihu.gr/ucipslib/databases/`).\n"
-            "* **Έλεγχος Λογοκλοπής (TurnItIn):** Παρέχονται το **TurnItIn** & *Draft Coach* (Office 365) με οδηγούς χρήσης στην ενότητα TurnItIn. Δεν αναφέρεται συγκεκριμένος αριθμητικός περιορισμός χρήσεων στα πάγια κείμενα — για ειδικά δικαιώματα πρόσβασης επικοινωνήστε με τη Βιβλιοθήκη.\n\n"
-            "🔗 Επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis/sindos",
-            "Ηλεκτρονικές Πηγές & Βάσεις",
-            True
-        )
-
-    if any(k in norm for k in ["πληροφορ", "βοηθ", "υπηρεσ", "τι αλλ", "τι καν", "θεματ", "help", "info"]):
-        return (
-            "### 💡 Πώς μπορώ να σας βοηθήσω;\n\n"
-            "Μπορείτε να με ρωτήσετε για οποιοδήποτε θέμα αφορά τις **Βιβλιοθήκες του ΔΙ.ΠΑ.Ε.**:\n\n"
-            "* **🕒 Ωράρια & Επικοινωνία:** Ώρες λειτουργίας, διευθύνσεις και τηλέφωνα προσωπικού (Σίνδος, Σέρρες, Θέρμη, Εκδόσεις).\n"
-            "* **📖 Δανεισμός & Εύδοξος:** Όρια βιβλίων (5 για φοιτητές), 2 ανανεώσεις, ποινές καθυστέρησης, διαδανεισμός και συγγράμματα Ευδόξου.\n"
-            "* **💻 Ηλεκτρονικές Πηγές:** Online Κατάλογος (OPAC), Ιδρυματικό Αποθετήριο, HEAL-Link, Ebook Central, Βάσεις Δεδομένων & **TurnItIn**.\n\n"
-            "🔗 Επίσημη πύλη: https://www.ihu.gr/vivliothiki-kentro-pliroforisis",
+            f"### 📄 Σχετικές πληροφορίες από το αρχείο γνώσης ({DATA_FILE})\n\n"
+            f"{combined}\n\n"
+            f"🔗 Επίσημη σελίδα: {source_url}{err_note}",
             "Ηλεκτρονικές Πηγές & Βάσεις",
             True
         )
 
     return (
-        "Η υπηρεσία τεχνητής νοημοσύνης δέχεται αυξημένο φόρτο αυτή τη στιγμή. "
-        "Μπορείτε να δείτε αναλυτικά τα ωράρια, τον κατάλογο OPAC και τα στοιχεία επικοινωνίας στην επίσημη πύλη:\n\n"
-        "🔗 https://www.ihu.gr/vivliothiki-kentro-pliroforisis",
+        f"Δεν βρέθηκε σχετικό απόσπασμα στο αρχείο `{DATA_FILE}` για αυτό το ερώτημα. "
+        "Μπορείτε να ελέγξετε στην επίσημη πύλη:\n\n"
+        f"🔗 https://www.ihu.gr/vivliothiki-kentro-pliroforisis{err_note}",
         "Εκτός Θέματος / Άλλο",
         False
     )
@@ -470,14 +450,15 @@ def _query_gemini_raw(prompt_input, search_query, _client):
     relevant_content = get_relevant_context(search_query)
 
     if not allow_global_api_call():
-        ans, cat, ok_fb = get_offline_fallback_answer(search_query)
+        ans, cat, ok_fb = get_offline_fallback_answer(search_query, "Όριο κλήσεων/λεπτό")
         return False, ans, cat, search_query, ok_fb
 
     models_to_try = get_available_models(_client)
     full_instructions = build_system_prompt(relevant_content)
+    last_err = ""
 
-    # 1 γρήγορη προσπάθεια ανά μοντέλο, χωρίς άσκοπα retries που καίνε το quota
-    for model_name in models_to_try[:4]:
+    # 1 μόνο κλήση στο πρώτο διαθέσιμο μοντέλο
+    for model_name in models_to_try[:1]:
         try:
             response = _client.models.generate_content(
                 model=model_name,
@@ -499,11 +480,14 @@ def _query_gemini_raw(prompt_input, search_query, _client):
                 )
         except Exception as e:
             err_str = str(e)
-            if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str or "503" in err_str or "UNAVAILABLE" in err_str:
-                continue
-            break
+            if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
+                last_err = f"429 {model_name}"
+            elif "404" in err_str:
+                last_err = f"404 {model_name}"
+            else:
+                last_err = err_str[:60]
 
-    ans, cat, ok_fb = get_offline_fallback_answer(search_query)
+    ans, cat, ok_fb = get_offline_fallback_answer(search_query, last_err)
     return False, ans, cat, search_query, ok_fb
 
 
@@ -548,7 +532,6 @@ def generate_reply(user_query, source_label, client, prev_qa=None):
             answer, category, sanitized_q, answered = shared_cache[norm_key]
         else:
             is_ai, answer, category, sanitized_q, answered = _query_gemini_raw(prompt_input, search_query, client)
-            # Αποθηκεύουμε στη μνήμη ΜΟΝΟ όταν απάντησε επιτυχώς το AI — ποτέ δεν σβήνουμε την cache!
             if is_ai:
                 shared_cache[norm_key] = (answer, category, sanitized_q, answered)
 
@@ -557,7 +540,6 @@ def generate_reply(user_query, source_label, client, prev_qa=None):
 
 
 def scroll_to_bottom():
-    """Κάνει αυτόματα ομαλό scroll στο τελευταίο μήνυμα της συζήτησης."""
     components.html(
         """
         <script>
