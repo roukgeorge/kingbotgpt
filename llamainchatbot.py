@@ -20,7 +20,7 @@ ASSISTANT_AVATAR = "🤖"
 DATA_FILE = "ihu_library_data.txt"
 MAX_QUERY_LENGTH = 500
 COOLDOWN_SECONDS = 1.5
-GLOBAL_MAX_CALLS_PER_MINUTE = 25
+GLOBAL_MAX_CALLS_PER_MINUTE = 15
 MAX_DISPLAY_MESSAGES = 6
 
 # --- ΣΤΑΘΕΡΟ FACT SHEET ΒΑΣΙΚΩΝ ΠΛΗΡΟΦΟΡΙΩΝ (ΠΑΝΤΑ ΔΙΑΘΕΣΙΜΟ) ---
@@ -35,13 +35,13 @@ STATIC_FACT_SHEET = """
 2. ΤΜΗΜΑ ΒΙΒΛΙΟΘΗΚΗΣ ΑΛΕΞΑΝΔΡΕΙΑΣ ΠΑΝΕΠΙΣΤΗΜΙΟΥΠΟΛΗΣ (ΣΙΝΔΟΣ):
 - Διεύθυνση: Αλεξάνδρεια Πανεπιστημιούπολη, Τ.Θ. 141, 57400 Σίνδος, Θεσσαλονίκη.
 - Ωράριο Λειτουργίας (Περίοδος 01 Νοεμβρίου 2026 – 25 Ιουνίου 2027):
-  * Δευτέρα, Τετάρτη, Παρασκευή: 08:00 – 18.00
-  * Τρίτη, Πέμπτη: 08:00 – 16:00
-  * Σημείωση: Οι υπηρεσίες διακόπτονται 15 λεπτά πριν τη λήξη του ωραρίου.
+  - Δευτέρα, Τετάρτη, Παρασκευή: 08:00 – 18.00
+  - Τρίτη, Πέμπτη: 08:00 – 16:00
+  - Σημείωση: Οι υπηρεσίες διακόπτονται 15 λεπτά πριν τη λήξη του ωραρίου.
 - Τηλέφωνα Επικοινωνίας:
-  * Γραμματεία / Διεύθυνση: 2310 013 693
-  * Σπουδαστήριο ΣΕΥ (Σχολή Επιστημών Υγείας - 1ος όροφος Μαιευτικής/Αγωγής, πρόσβαση ΑΜΕΑ με ανελκυστήρα): 2310 013812
-  * Σπουδαστήριο ΣΟΔ (Σχολή Οικονομίας & Διοίκησης - 1ος όροφος Βιβλιοθηκονομίας/ΔΟΜΤ, μηχανισμός ΑΜΕΑ): 2310 013234
+  - Γραμματεία / Διεύθυνση: 2310 013 693
+  - Σπουδαστήριο ΣΕΥ (Σχολή Επιστημών Υγείας - 1ος όροφος Μαιευτικής/Αγωγής, πρόσβαση ΑΜΕΑ με ανελκυστήρα): 2310 013812
+  - Σπουδαστήριο ΣΟΔ (Σχολή Οικονομίας & Διοίκησης - 1ος όροφος Βιβλιοθηκονομίας/ΔΟΜΤ, μηχανισμός ΑΜΕΑ): 2310 013234
 - Υποδομές & Υπηρεσίες Σίνδου: Νησίδα 14 Η/Υ (ηλεκτρονικό αναγνωστήριο), Online Κατάλογος (OPAC - ~68.000 τίτλοι), Ιδρυματικό Αποθετήριο, Υπηρεσία Εύδοξος, Πρόγραμμα Πληροφοριακού Γραμματισμού «Ωρίων», μηχάνημα αυτόματου δανεισμού.
 - Επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis/sindos
 
@@ -50,9 +50,9 @@ STATIC_FACT_SHEET = """
 - Προϊσταμένη: Αγνή Σιούλα (Τηλ: 23210 49185, Email: sioulalib@ihu.gr)
 - Εξυπηρέτηση – Δανεισμός υλικού: Τηλ: 23210 49265, 23210 49269 | Email: lib@cm.ihu.gr
 - Ώρες Λειτουργίας Σερρών:
-  * Δευτέρα – Πέμπτη: 08:30 – 17:00
-  * Παρασκευή: 08:30 – 15:00
-  * Σημείωση: Η εξυπηρέτηση ολοκληρώνεται 15 λεπτά πριν τη λήξη.
+  - Δευτέρα – Πέμπτη: 08:30 – 17:00
+  - Παρασκευή: 08:30 – 15:00
+  - Σημείωση: Η εξυπηρέτηση ολοκληρώνεται 15 λεπτά πριν τη λήξη.
 - Επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis/serres
 
 4. ΑΛΛΑ ΤΜΗΜΑΤΑ ΒΙΚΕΠ:
@@ -62,15 +62,15 @@ STATIC_FACT_SHEET = """
 5. ΔΑΝΕΙΣΜΟΣ, ΑΝΑΝΕΩΣΕΙΣ & ΠΟΙΝΕΣ (ΣΥΧΝΕΣ ΕΡΩΤΗΣΕΙΣ):
 - Εγγραφή / Κάρτα Μέλους: Γίνεται με ενεργοποίηση της Ακαδημαϊκής Ταυτότητας (πάσο) στη βιβλιοθήκη (δωρεάν, ισχύει μέχρι τη λήξη σπουδών). Εξωτερικοί χρήστες δεν δανείζονται (μόνο επιτόπια μελέτη με αστυνομική ταυτότητα).
 - Όρια Δανεισμού:
-  * Φοιτητές: Έως πέντε (5) συγγράμματα/βιβλία.
-  * Διδακτικό & διοικητικό προσωπικό: Έως έξι (6) τεκμήρια.
-  * Πληροφοριακό υλικό (ένδειξη «ΠΛ» στη ράχη, λεξικά, εγκυκλοπαίδειες): Δε δανείζεται, μόνο επιτόπια χρήση.
+  - Φοιτητές: Έως πέντε (5) συγγράμματα/βιβλία.
+  - Διδακτικό & διοικητικό προσωπικό: Έως έξι (6) τεκμήρια.
+  - Πληροφοριακό υλικό (ένδειξη «ΠΛ» στη ράχη, λεξικά, εγκυκλοπαίδειες): Δε δανείζεται, μόνο επιτόπια χρήση.
 - Ανανεώσεις: Επιτρέπονται έως δύο (2) ανανεώσεις (ηλεκτρονικά μέσω λογαριασμού OPAC με χρήση του 12ψήφιου Barcode της ακαδημαϊκής ταυτότητας σε Barcode & PIN, τηλεφωνικά, με email ή αυτοπροσώπως), αυστηρά ΠΡΙΝ τη λήξη (ιδανικά 2 μέρες πριν) και εφόσον δεν υπάρχει κράτηση.
 - Ποινές Καθυστέρησης:
-  * 1–15 ημέρες καθυστέρηση -> 1 μήνας στέρηση δανεισμού
-  * 16–30 ημέρες καθυστέρηση -> 2 μήνες στέρηση δανεισμού
-  * 31–45 ημέρες καθυστέρηση -> 3 μήνες στέρηση δανεισμού
-  * 46–50 ημέρες καθυστέρηση -> 6 μήνες στέρηση δανεισμού
+  - 1–15 ημέρες καθυστέρηση -> 1 μήνας στέρηση δανεισμού
+  - 16–30 ημέρες καθυστέρηση -> 2 μήνες στέρηση δανεισμού
+  - 31–45 ημέρες καθυστέρηση -> 3 μήνες στέρηση δανεισμού
+  - 46–50 ημέρες καθυστέρηση -> 6 μήνες στέρηση δανεισμού
 - Απώλεια / Καταστροφή: Αντικατάσταση με έξοδα του χρήστη εντός 30 ημερών.
 - Διαδανεισμός (ILL): Για βιβλία που δεν υπάρχουν στη βιβλιοθήκη (έλεγχος πρώτα στο OPAC). Χρόνος παραλαβής: 2–7 ημέρες. Διάρκεια: 10 ημέρες, έως 2 βιβλία τη φορά, χωρίς ανανέωση. Κόστος courier επιβαρύνει τον χρήστη αν επιλεγεί αποστολή.
 - Εύδοξος: Η βιβλιοθήκη διαθέτει συλλογή «Εύδοξος» για δανεισμό (κατά προτεραιότητα σε φοιτητές εκτός δωρεάν διανομής) και δέχεται επιστροφές εσφαλμένων συγγραμμάτων.
@@ -165,16 +165,25 @@ GREEKLISH_MAP = str.maketrans({
 
 DAYS_GR = ["Δευτέρα", "Τρίτη", "Τετάρτη", "Πέμπτη", "Παρασκευή", "Σάββατο", "Κυριακή"]
 
+
 @st.cache_resource(show_spinner=False)
 def get_gemini_client(api_key):
     return genai.Client(
         api_key=api_key,
-        http_options=types.HttpOptions(timeout=20000)
+        http_options=types.HttpOptions(timeout=18000)
     )
+
 
 @st.cache_resource(show_spinner=False)
 def get_global_rate_limiter():
     return deque(maxlen=GLOBAL_MAX_CALLS_PER_MINUTE)
+
+
+@st.cache_resource(show_spinner=False)
+def get_shared_answer_cache():
+    """Κοινή μνήμη επιτυχημένων απαντήσεων που ΔΕΝ διαγράφεται σε προσωρινά σφάλματα."""
+    return {}
+
 
 def allow_global_api_call():
     timestamps = get_global_rate_limiter()
@@ -186,10 +195,12 @@ def allow_global_api_call():
     timestamps.append(now)
     return True
 
+
 def get_greece_now_str():
     now_gr = datetime.now(ZoneInfo("Europe/Athens"))
     day_name = DAYS_GR[now_gr.weekday()]
     return f"{day_name}, {now_gr.strftime('%d/%m/%Y %H:%M')}"
+
 
 def redact_pii_locally(text):
     cleaned = re.sub(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+", "[EMAIL]", text)
@@ -197,9 +208,11 @@ def redact_pii_locally(text):
     cleaned = re.sub(r"\b(?:Α\.?Μ\.?|AM)\s*:?\s*\d{4,10}\b", "[ΑΜ]", cleaned, flags=re.IGNORECASE)
     return cleaned
 
+
 def sanitize_for_sheets(text):
     safe = redact_pii_locally(str(text)).strip()
     return re.sub(r"^[=+\-@\t\r]+", "", safe)
+
 
 def normalize_text(text):
     no_accents = "".join(
@@ -207,6 +220,7 @@ def normalize_text(text):
         if unicodedata.category(ch) != "Mn"
     )
     return no_accents.translate(GREEKLISH_MAP)
+
 
 def extract_stems(text):
     norm = normalize_text(text)
@@ -216,6 +230,7 @@ def extract_stems(text):
         if len(word) >= 3 and word not in STOPWORDS:
             stems.add(word[:5] if len(word) >= 5 else word)
     return stems
+
 
 @st.cache_resource(show_spinner=False)
 def load_and_chunk_knowledge():
@@ -241,6 +256,7 @@ def load_and_chunk_knowledge():
 
     return full_text, chunks
 
+
 def get_relevant_context(query, max_chunks=8):
     """Συνδυάζει ΠΑΝΤΑ το STATIC_FACT_SHEET με τα πιο σχετικά αποσπάσματα από το ihu_library_data.txt."""
     full_text, chunks = load_and_chunk_knowledge()
@@ -265,6 +281,7 @@ def get_relevant_context(query, max_chunks=8):
         + "\n\n---\n\n".join(c[2] for c in top_chunks)
     )
 
+
 @st.cache_resource(ttl=86400, show_spinner=False)
 def get_available_models(_client):
     preferred = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite"]
@@ -284,6 +301,7 @@ def get_available_models(_client):
         pass
     return preferred
 
+
 def find_logo():
     for path in ["static/DI.PA.E._logo.png", "DI.PA.E._logo.png"]:
         if os.path.exists(path):
@@ -295,11 +313,13 @@ def find_logo():
                     return f
     return None
 
+
 def _send_stat_worker(webhook_url, payload):
     try:
         requests.post(webhook_url, json=payload, timeout=10)
     except Exception:
         pass
+
 
 def log_anonymous_stat_async(source, category, question, answered):
     webhook_url = st.secrets.get("STATS_WEBHOOK_URL", "").strip()
@@ -314,11 +334,13 @@ def log_anonymous_stat_async(source, category, question, answered):
     }
     threading.Thread(target=_send_stat_worker, args=(webhook_url, payload), daemon=True).start()
 
+
 def parse_json_safely(raw_text):
     cleaned = raw_text.strip()
     cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
     cleaned = re.sub(r"\s*```$", "", cleaned)
     return json.loads(cleaned)
+
 
 def build_system_prompt(relevant_content):
     current_time_gr = get_greece_now_str()
@@ -346,6 +368,7 @@ def build_system_prompt(relevant_content):
 ΕΠΙΣΗΜΑ ΔΕΔΟΜΕΝΑ ΒΙΒΛΙΟΘΗΚΩΝ ΔΙΠΑΕ:
 {relevant_content}
 """
+
 
 def get_offline_fallback_answer(search_query):
     """Εφεδρικές απαντήσεις βασισμένες στο STATIC_FACT_SHEET όταν το Gemini API έχει φόρτο."""
@@ -443,6 +466,7 @@ def get_offline_fallback_answer(search_query):
         False
     )
 
+
 def _query_gemini_raw(prompt_input, search_query, _client):
     relevant_content = get_relevant_context(search_query)
 
@@ -453,43 +477,36 @@ def _query_gemini_raw(prompt_input, search_query, _client):
     models_to_try = get_available_models(_client)
     full_instructions = build_system_prompt(relevant_content)
 
+    # 1 γρήγορη προσπάθεια ανά μοντέλο, χωρίς άσκοπα retries που καίνε το quota
     for model_name in models_to_try[:4]:
-        for attempt in range(2):
-            try:
-                response = _client.models.generate_content(
-                    model=model_name,
-                    contents=prompt_input,
-                    config=types.GenerateContentConfig(
-                        system_instruction=full_instructions,
-                        temperature=0.0,
-                        response_mime_type="application/json",
-                    )
+        try:
+            response = _client.models.generate_content(
+                model=model_name,
+                contents=prompt_input,
+                config=types.GenerateContentConfig(
+                    system_instruction=full_instructions,
+                    temperature=0.0,
+                    response_mime_type="application/json",
                 )
-                if response and response.text:
-                    data = parse_json_safely(response.text)
-                    return (
-                        True,
-                        data.get("answer", ""),
-                        data.get("category", "Εκτός Θέματος / Άλλο"),
-                        data.get("sanitized_question", search_query),
-                        bool(data.get("answered", True))
-                    )
-            except Exception as e:
-                err_str = str(e)
-                if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
-                    time.sleep(1.5)
-                    break
-                if "503" in err_str or "UNAVAILABLE" in err_str:
-                    time.sleep(0.8)
-                    continue
-                break
+            )
+            if response and response.text:
+                data = parse_json_safely(response.text)
+                return (
+                    True,
+                    data.get("answer", ""),
+                    data.get("category", "Εκτός Θέματος / Άλλο"),
+                    data.get("sanitized_question", search_query),
+                    bool(data.get("answered", True))
+                )
+        except Exception as e:
+            err_str = str(e)
+            if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str or "503" in err_str or "UNAVAILABLE" in err_str:
+                continue
+            break
 
     ans, cat, ok_fb = get_offline_fallback_answer(search_query)
     return False, ans, cat, search_query, ok_fb
 
-@st.cache_data(ttl=604800, show_spinner=False)
-def cached_standalone_query_v12(norm_key, prompt_input, search_query, _client):
-    return _query_gemini_raw(prompt_input, search_query, _client)
 
 def is_contextual_followup(query_text):
     norm = normalize_text(query_text)
@@ -503,6 +520,7 @@ def is_contextual_followup(query_text):
     if any(p in norm for p in ["τι αλλ", "περισσοτερ", "αυτο", "εκει", "ποιο ειναι", "τι ωρα"]):
         return True
     return len(query_text.split()) <= 2
+
 
 def generate_reply(user_query, source_label, client, prev_qa=None):
     safe_query = redact_pii_locally(user_query.strip()[:MAX_QUERY_LENGTH])
@@ -524,12 +542,19 @@ def generate_reply(user_query, source_label, client, prev_qa=None):
         time_sensitive = any(w in normalize_text(safe_query) for w in ["τωρα", "σημερα", "ανοιχτ", "κλειστ", "now", "today", "open"])
         time_bucket = datetime.now(ZoneInfo("Europe/Athens")).strftime("%Y-%m-%d-%H") if time_sensitive else "static"
         norm_key = f"{time_bucket}:{normalize_text(search_query).strip()}"
-        is_ai, answer, category, sanitized_q, answered = cached_standalone_query_v12(norm_key, prompt_input, search_query, client)
-        if not is_ai:
-            cached_standalone_query_v12.clear()
+
+        shared_cache = get_shared_answer_cache()
+        if norm_key in shared_cache:
+            answer, category, sanitized_q, answered = shared_cache[norm_key]
+        else:
+            is_ai, answer, category, sanitized_q, answered = _query_gemini_raw(prompt_input, search_query, client)
+            # Αποθηκεύουμε στη μνήμη ΜΟΝΟ όταν απάντησε επιτυχώς το AI — ποτέ δεν σβήνουμε την cache!
+            if is_ai:
+                shared_cache[norm_key] = (answer, category, sanitized_q, answered)
 
     log_anonymous_stat_async(source_label, category, sanitized_q, answered)
     return answer
+
 
 def scroll_to_bottom():
     """Κάνει αυτόματα ομαλό scroll στο τελευταίο μήνυμα της συζήτησης."""
@@ -546,6 +571,7 @@ def scroll_to_bottom():
         """,
         height=0,
     )
+
 
 if __name__ == "__main__":
     st.set_page_config(page_title="Βιβλιοθήκες ΔΙΠΑΕ - AI Chatbot", page_icon="🤖", initial_sidebar_state="auto")
