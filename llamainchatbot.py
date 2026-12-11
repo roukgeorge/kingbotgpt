@@ -81,7 +81,7 @@ STATIC_FACT_SHEET = """
 - Ηλεκτρονικά Βιβλία (E-books): Μέσω πλατφόρμας ProQuest Ebook Central (https://ebookcentral.proquest.com/lib/ihugr-ebooks/home.action). Με εγγραφή με πανεπιστημιακό email επιτρέπεται download/δανεισμός έως 1 έτος (με Adobe Digital Editions).
 - Βάσεις Δεδομένων ΔΙ.ΠΑ.Ε. (https://www.ihu.gr/ucipslib/databases/): Web of Science, Statista (με Research AI), Orbis Europe, Refinitiv Workspace with Datastream, DETAIL Inspiration, KUSELIT, QUALEX.
 - Έλεγχος Λογοκλοπής: TurnItIn & TurnItIn Draft Coach (Office 365).
-- Ιδρυματικό Αποθετήριο & Αυτοαπόθεση: Κατάθεση σε ηλεκτρονική μορφή τεκμηρίων της ακαδημαϊκής κοινότητας ΔΙ.ΠΑ.Ε. (πτυχιακές/μεταπτυχιακές εργασίες, διδακτορικές διατριβές, άρθρα κ.λπ.) με σχετικούς οδηγούς αυτοαπόθεσης στο Ιδρυματικό Αποθετήριο.
+- Ιδρυματικό Αποθετήριο & Αυτοαπόθεση: Κατάθεση σε ηλεκτρονική μοφή τεκμηρίων της ακαδημαϊκής κοινότητας ΔΙ.ΠΑ.Ε. (πτυχιακές/μεταπτυχιακές εργασίες, διδακτορικές διατριβές, άρθρα κ.λπ.) με σχετικούς οδηγούς αυτοαπόθεσης στο Ιδρυματικό Αποθετήριο.
 """
 
 try:
@@ -284,22 +284,7 @@ def get_relevant_context(query, max_chunks=8):
 
 @st.cache_resource(ttl=86400, show_spinner=False)
 def get_available_models(_client):
-    preferred = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite"]
-    try:
-        available = []
-        for m in _client.models.list():
-            name = m.name.replace("models/", "")
-            if "flash" in name and "3.8" not in name and "image" not in name and "audio" not in name and "tts" not in name:
-                available.append(name)
-        ordered = [m for m in preferred if m in available]
-        for m in available:
-            if m not in ordered:
-                ordered.append(m)
-        if ordered:
-            return ordered
-    except Exception:
-        pass
-    return preferred
+    return ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite"]
 
 
 def find_logo():
@@ -447,14 +432,14 @@ def get_offline_fallback_answer(search_query):
             True
         )
 
-    if any(k in norm for k in ["περιοδικ", "βασε", "turnitin", "heal", "καταλογ", "opac", "ηλεκτρονικ", "ebook", "vpn"]):
+    if any(k in norm for k in ["περιοδικ", "βασε", "turnitin", "heal", "καταλογ", "opac", "ηλεκτρονικ", "ebook", "vpn", "διοικητικ", "προσωπικ"]):
         return (
             "### 💻 Ηλεκτρονικές Πηγές, Βάσεις Δεδομένων & TurnItIn\n\n"
             "* **Απομακρυσμένη Πρόσβαση:** Μέσω **Open VPN** του Κέντρου Διαχείρισης Δικτύου ΔΙ.ΠΑ.Ε.\n"
             "* **Ηλεκτρονικά Περιοδικά:** Μέσω της πύλης **HEAL-Link** (`https://www.heal-link.gr/`).\n"
             "* **Ηλεκτρονικά Βιβλία (E-books):** Μέσω **ProQuest Ebook Central** (με εγγραφή με πανεπιστημιακό email επιτρέπεται download/δανεισμός έως 1 έτος).\n"
             "* **Βάσεις Δεδομένων ΔΙ.ΠΑ.Ε.:** *Web of Science, Statista (με Research AI), Orbis Europe, Refinitiv Workspace, DETAIL Inspiration, KUSELIT, QUALEX* (`https://www.ihu.gr/ucipslib/databases/`).\n"
-            "* **Έλεγχος Λογοκλοπής:** **TurnItIn** & *Draft Coach* (Office 365).\n\n"
+            "* **Έλεγχος Λογοκλοπής (TurnItIn):** Παρέχονται το **TurnItIn** & *Draft Coach* (Office 365) με οδηγούς χρήσης στην ενότητα TurnItIn. Δεν αναφέρεται συγκεκριμένος αριθμητικός περιορισμός χρήσεων στα πάγια κείμενα — για ειδικά δικαιώματα πρόσβασης επικοινωνήστε με τη Βιβλιοθήκη.\n\n"
             "🔗 Επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis/sindos",
             "Ηλεκτρονικές Πηγές & Βάσεις",
             True
@@ -527,7 +512,8 @@ def is_contextual_followup(query_text):
     explicit_targets = [
         "σινδ", "sind", "σερρ", "serr", "δανεισμ", "καταλογ", "ευδοξ",
         "αποθετηρ", "αυτοαποθεσ", "πτυχιακ", "μεταπτυχιακ", "διδακτορ", "διατριβ",
-        "turnitin", "τηλεφων", "διευθυνσ", "ωραρ", "κανονισμ", "ωριων", "νεα"
+        "turnitin", "τηλεφων", "διευθυνσ", "ωραρ", "κανονισμ", "ωριων", "νεα",
+        "διοικητικ", "προσωπικ", "χριστουγεν", "αργι"
     ]
     if any(t in norm for t in explicit_targets):
         return False
