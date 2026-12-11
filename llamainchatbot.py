@@ -154,7 +154,7 @@ STOPWORDS = {
     "εχουν", "πως", "ποιο", "ποια", "ποιος", "ποιες", "τι", "ωρα", "ωρες",
     "μπορω", "θελω", "σχετικα", "με", "σε", "ως", "οτι", "αν", "θα", "να", "τα", "οι", "το",
     "βιβλιοθηκη", "βιβλιοθηκης", "βιβλιοθηκες", "διπαε", "the", "and", "for", "library", "ihu",
-    "ειμαι", "ποσες", "φορες", "χρησιμοποιησω", "ποσο", "ποτε"
+    "ειμαι", "ποσες", "φορες", "χρησιμοποιησω", "ποσο", "ποτε", "ποια", "κεντρικες"
 }
 
 GREEKLISH_MAP = str.maketrans({
@@ -295,22 +295,31 @@ def get_relevant_context(query, max_chunks=8):
 
 @st.cache_resource(ttl=86400, show_spinner=False)
 def get_available_models(_client):
-    preferred = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+    """Βρίσκει δυναμικά τα πραγματικά διαθέσιμα μοντέλα Gemini από το API."""
+    discovered = []
     try:
-        available = []
         for m in _client.models.list():
             name = m.name.replace("models/", "")
-            if "flash" in name and "image" not in name and "audio" not in name and "tts" not in name and "thinking" not in name:
-                available.append(name)
-        ordered = [m for m in preferred if m in available]
-        for m in available:
-            if m not in ordered:
-                ordered.append(m)
-        if ordered:
-            return ordered
+            low = name.lower()
+            if (
+                "gemini" in low
+                and "image" not in low
+                and "audio" not in low
+                and "tts" not in low
+                and "embedding" not in low
+                and "veo" not in low
+            ):
+                discovered.append(name)
     except Exception:
         pass
-    return preferred
+
+    if discovered:
+        # Προτιμούμε flash μοντέλα πρώτα
+        flash_models = [n for n in discovered if "flash" in n.lower()]
+        other_models = [n for n in discovered if "flash" not in n.lower()]
+        return flash_models + other_models
+
+    return ["gemini-2.0-flash"]
 
 
 def find_logo():
@@ -382,9 +391,22 @@ def build_system_prompt(relevant_content):
 
 
 def get_offline_fallback_answer(search_query, last_error=""):
-    """Όταν το Gemini API έχει όριο, αναζητά απευθείας μέσα στο ihu_library_data.txt."""
+    """Όταν το Gemini API δεν απαντήσει, δίνει δομημένη απάντηση από το STATIC_FACT_SHEET ή το ihu_library_data.txt."""
     norm = normalize_text(search_query)
-    err_note = f"\n\n*(Αναζήτηση απευθείας στο αρχείο γνώσης — {last_error})*" if last_error else ""
+    err_note = f"\n\n*(Αναζήτηση βάσης — {last_error})*" if last_error else ""
+
+    if any(k in norm for k in ["καθυστερ", "χρεωσ", "ποιν", "προστιμ", "στερησ"]):
+        return (
+            "### ⏳ Καθυστέρηση Επιστροφής Βιβλίων (Σίνδος & Σέρρες)\n\n"
+            "Στα διαθέσιμα κείμενα δεν αναφέρεται χρηματική χρέωση/πρόστιμο για καθυστέρηση, αλλά **στέρηση δικαιώματος δανεισμού** σύμφωνα με τον κανονισμό:\n\n"
+            "* **1–15 ημέρες καθυστέρηση:** `1 μήνας` στέρηση δανεισμού\n"
+            "* **16–30 ημέρες καθυστέρηση:** `2 μήνες` στέρηση δανεισμού\n"
+            "* **31–45 ημέρες καθυστέρηση:** `3 μήνες` στέρηση δανεισμού\n"
+            "* **46–50 ημέρες καθυστέρηση:** `6 μήνες` στέρηση δανεισμού\n\n"
+            f"🔗 Επίσημη σελίδα: https://www.ihu.gr/vivliothiki-kentro-pliroforisis{err_note}",
+            "Δανεισμός & Κανόνες",
+            True
+        )
 
     if "σινδ" in norm or "sind" in norm:
         return (
@@ -457,8 +479,7 @@ def _query_gemini_raw(prompt_input, search_query, _client):
     full_instructions = build_system_prompt(relevant_content)
     last_err = ""
 
-    # 1 μόνο κλήση στο πρώτο διαθέσιμο μοντέλο
-    for model_name in models_to_try[:1]:
+    for model_name in models_to_try[:2]:
         try:
             response = _client.models.generate_content(
                 model=model_name,
@@ -480,12 +501,14 @@ def _query_gemini_raw(prompt_input, search_query, _client):
                 )
         except Exception as e:
             err_str = str(e)
+            if "404" in err_str:
+                last_err = f"404 {model_name}"
+                continue
             if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
                 last_err = f"429 {model_name}"
-            elif "404" in err_str:
-                last_err = f"404 {model_name}"
-            else:
-                last_err = err_str[:60]
+                continue
+            last_err = err_str[:60]
+            break
 
     ans, cat, ok_fb = get_offline_fallback_answer(search_query, last_err)
     return False, ans, cat, search_query, ok_fb
@@ -497,7 +520,7 @@ def is_contextual_followup(query_text):
         "σινδ", "sind", "σερρ", "serr", "δανεισμ", "καταλογ", "ευδοξ",
         "αποθετηρ", "αυτοαποθεσ", "πτυχιακ", "μεταπτυχιακ", "διδακτορ", "διατριβ",
         "turnitin", "τηλεφων", "διευθυνσ", "ωραρ", "κανονισμ", "ωριων", "νεα",
-        "διοικητικ", "προσωπικ", "χριστουγεν", "αργι"
+        "διοικητικ", "προσωπικ", "χριστουγεν", "αργι", "καθυστερ", "χρεωσ", "ποιν"
     ]
     if any(t in norm for t in explicit_targets):
         return False
